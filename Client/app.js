@@ -14,7 +14,7 @@ const content = $("content");
 const guestStorageKey = "jeongcheogi-note-v1";
 let storageKey = guestStorageKey;
 let storageIssue = false;
-let accountReady;
+const accountReady = Promise.resolve();
 let data = {bank:{}, records:{}};
 try {
   const stored = JSON.parse(localStorage.getItem(storageKey) ?? "null");
@@ -84,7 +84,7 @@ function updateMetrics() {
   $("review-count").textContent = studyEntries(data.studyHistory,today,"reviewed").length;
   $("nav-count").textContent = pending;
   $("nav-count").hidden = pending === 0;
-  document.querySelector(".foot").textContent = storageIssue ? "브라우저에 저장하지 못했습니다. 현재 창에서만 기록을 볼 수 있어요." : storageKey === guestStorageKey ? "학습 기록과 메모는 이 브라우저에 저장됩니다. 로그인하면 다른 기기에서도 이어서 공부할 수 있어요." : "내 계정의 학습 기록과 메모를 동기화합니다.";
+  document.querySelector(".foot").textContent = storageIssue ? "브라우저에 저장하지 못했습니다. 현재 창에서만 기록을 볼 수 있어요." : "학습 기록과 메모는 이 브라우저에 저장됩니다.";
   if ($("study-history-dialog").open) renderStudyHistory();
 }
 
@@ -347,32 +347,23 @@ function renderReview() {
     ${filtered.length ? `<div class="collection">${cards}</div>` : `<section class="card empty"><h2>표시할 문제가 없어요</h2><p class="dim">기출 자료에서 문제를 저장하면 여기에 표시됩니다.</p><button class="btn" type="button" data-go="library">기출 자료 보기</button></section>`}</section>`;
 }
 
+function examHasAnsweredQuestion(exam, bank, records) {
+  return Object.values(bank || {}).some(q => (q.exam === exam.id || q.exam === 'gichulkok-' + exam.kokRound) && records?.[q.id]?.answered === true && !records[q.id].removedAt);
+}
+
 function renderLibrary() {
-  const banks = new Map();
-  for (const question of Object.values(data.bank).filter((q)=>isGraded(q) && !recordFor(q.id).removedAt)) {
-    const bank = banks.get(question.exam) ?? {title:question.title, questions:[]};
-    bank.questions.push(question);
-    banks.set(question.exam, bank);
-  }
-  const uploads = [...banks].map(([id, bank]) => `<article class="card"><span class="kicker">가져온 문제</span><h3 class="question-area">${escape(bank.title)}</h3><p class="small dim">${bank.questions.length}문제</p><button type="button" class="btn primary" data-bank="${escape(id)}">앱에서 풀기</button></article>`).join("");
-  const filteredExams = exams.filter((exam)=>yearFilter === "all" || exam.year === Number(yearFilter));
-  const cards = filteredExams.map((exam) => `<article class="card exam-card"><div class="row between"><h3>${escape(exam.title)}</h3><span class="source-badge ${exam.kind === "reconstructed" ? "reconstructed" : ""}">${exam.kind === "reconstructed" ? "복원문제" : "공개 기출"}</span></div><p class="dim small">기출콕${exam.cbtUrl ? " · 전자문제집 CBT" : ""}</p><div class="row"><a class="btn primary" href="${exam.url}" target="_blank" rel="noopener">기출콕에서 풀기</a>${exam.cbtUrl ? `<a class="btn" href="${exam.cbtUrl}" target="_blank" rel="noopener">CBT에서 풀기</a>` : ""}</div></article>`).join("");
-  content.innerHTML = `<section><div class="card capture-result strip"><div><h2>기출콕·CBT 문제 옆에서 바로 저장하세요</h2><p class="dim">저장 버튼을 누르면 문제와 정답이 오답노트에 들어와요.</p></div><button type="button" class="btn primary" data-go="connect">저장 버튼 연결하기</button></div><div class="row between subhead"><div><h2>앱에서 풀기</h2><p class="dim">저장한 문제를 다시 풀거나 사진·PDF에서 가져오세요.</p></div><button type="button" class="btn" id="open-import">문제 파일 가져오기</button></div>
-    ${uploads ? `<div class="library strip">${uploads}</div>` : '<div class="card empty strip"><p class="dim">아직 가져온 문제가 없어요. 사진·PDF를 올리거나 아래 기출에서 문제를 저장해 주세요.</p></div>'}
-    <div class="subhead"><h2>2020~2026년 회차별 문제</h2><p class="dim">즐겨찾기의 <strong>기출 오답 저장</strong>을 누르면 문제 옆에 저장 버튼이 나타나요. 기출콕에서는 정답을 확인한 뒤 저장하세요.</p><p class="source-note">2022년 3회부터는 복원문제입니다. 해당 회차에 수록된 문제는 원문 사이트에서 확인하세요.</p></div>
-    <div class="row filters" aria-label="기출 연도">${[["all","전체"],...[2026,2025,2024,2023,2022,2021,2020].map((year)=>[String(year),`${year}년`])].map(([id,label])=>`<button type="button" class="btn" data-year="${id}" aria-pressed="${yearFilter===id}">${label}</button>`).join("")}</div><p class="small dim strip" role="status">${filteredExams.length}개 회차</p><div class="library" id="exam-catalog">${cards}</div></section>`;
-  content.querySelectorAll("[data-year]").forEach((button)=>button.addEventListener("click",()=>{
-    yearFilter = button.dataset.year;
-    renderLibrary();
-    content.querySelector(`[data-year="${yearFilter}"]`).focus({preventScroll:true});
-  }));
-  content.querySelectorAll("[data-bank]").forEach((button) => button.addEventListener("click", () => {
-    const bank = banks.get(button.dataset.bank);
-    view = "practice";
-    history.pushState(null,"","#practice");
-    startSession(bank.questions.sort((a,b)=>a.number-b.number).map((q)=>q.id), bank.title);
+  const filteredExams = exams.filter(exam => yearFilter === "all" || exam.year === Number(yearFilter));
+  const cards = filteredExams.map(exam => {
+    const answered = examHasAnsweredQuestion(exam,data.bank,data.records);
+    return `<article class="card exam-card${answered ? ' has-answered' : ''}" data-exam-round="${exam.kokRound}" aria-label="${escape(exam.title)}${answered ? ', 풀이 기록 있음' : ''}"><div class="row between"><h3>${escape(exam.title)}</h3><span class="source-badge ${exam.kind === "reconstructed" ? "reconstructed" : ""}">${exam.kind === "reconstructed" ? "복원문제" : "공개 기출"}</span></div><p class="dim small">기출콕${exam.cbtUrl ? " · 전자문제집 CBT" : ""}</p><div class="row"><a class="btn primary" href="${exam.url}" target="_blank" rel="noopener">기출콕에서 풀기</a>${exam.cbtUrl ? `<a class="btn" href="${exam.cbtUrl}" target="_blank" rel="noopener">CBT에서 풀기</a>` : ""}</div></article>`;
+  }).join("");
+  content.innerHTML = `<section><div class="row between subhead"><h2>2020~2026년 회차별 문제</h2><button type="button" class="btn" id="open-import">문제 파일 가져오기</button></div><p class="source-note">2022년 3회부터는 복원문제입니다. 해당 회차에 수록된 문제는 원문 사이트에서 확인하세요.</p>
+    <div class="row filters" aria-label="기출 연도">${[["all","전체"],...[2026,2025,2024,2023,2022,2021,2020].map(year=>[String(year),year+'년'])].map(([id,label])=>`<button type="button" class="btn" data-year="${id}" aria-pressed="${yearFilter===id}">${label}</button>`).join("")}</div><p class="small dim strip" role="status">${filteredExams.length}개 회차</p><div class="library" id="exam-catalog">${cards}</div></section>`;
+  content.querySelectorAll("[data-year]").forEach(button=>button.addEventListener("click",()=>{
+    yearFilter=button.dataset.year;renderLibrary();content.querySelector('[data-year="'+yearFilter+'"]').focus({preventScroll:true});
   }));
 }
+
 
 function nextQuestion() {
   let next = session.index + 1;

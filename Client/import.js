@@ -19,17 +19,7 @@ async function localDocument(id, value, ownerKey = storageKey) {
     transaction.onerror = transaction.onabort = () => { db.close(); reject(new Error("원본을 브라우저에서 불러오거나 저장하지 못했어요.")); };
   });
 }
-async function storedDocument(id,value) {
-  const ownerKey=storageKey;
-  if(value && storageKey !== guestStorageKey) await accountDocuments(id,value);
-  let file = await localDocument(id,value,ownerKey);
-  if(!value && !file && storageKey !== guestStorageKey) {
-    file=await accountDocuments(id);
-    if(file) await localDocument(id,file,ownerKey);
-  }
-  if(ownerKey !== storageKey)throw new Error("계정이 변경됐어요. 다시 시도해 주세요.");
-  return file;
-}
+async function storedDocument(id,value) { return localDocument(id,value); }
 
 function openImportDialog() {
   importController?.abort();

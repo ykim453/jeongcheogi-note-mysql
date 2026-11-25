@@ -1,7 +1,7 @@
 // An explicit, reversible reset for the current browser/account only.
 const resetDialog = $("reset-dialog");
 function renderReset() {
-  $("reset-scope").textContent = storageKey.includes(":user:") ? "내 계정의 저장 문제·메모·복습 기록을 초기화해요. 다른 기기에도 반영됩니다." : "이 브라우저의 저장 문제·메모·복습 기록을 초기화해요.";
+  $("reset-scope").textContent = "이 브라우저의 저장 문제·메모·복습 기록을 초기화해요.";
   $("restore-notebook").hidden = !localStorage.getItem(`${storageKey}:reset-backup`);
 }
 $("open-reset").addEventListener("click",()=>{renderReset();$("reset-message").textContent="";resetDialog.showModal();});
@@ -12,8 +12,7 @@ $("reset-notebook").addEventListener("click",async()=>{
   try {
     refreshStoredData();
     if(Object.keys(data.bank).length || Object.keys(data.records).length || Object.keys(data.studyHistory || {}).length) localStorage.setItem(`${ownerKey}:reset-backup`,JSON.stringify(data));
-    if(typeof resetCloudNotebook === "function")await resetCloudNotebook();
-    if(storageKey !== ownerKey)throw new Error("계정이 변경됐어요. 다시 시도해 주세요.");
+    if(storageKey !== ownerKey)throw new Error("저장 상태가 변경됐어요. 다시 시도해 주세요.");
     data={bank:{},records:{},studyHistory:{}};
     if(!persist(false))throw new Error("초기화 내용을 저장하지 못했어요.");
     session=null;recentDeletion=null;drafts.clear();chats.clear();
@@ -35,7 +34,6 @@ $("restore-notebook").addEventListener("click",async()=>{
     }
     data={bank:{...backup.bank,...data.bank},records:{...backup.records,...data.records},studyHistory:mergedHistory};
     if(!persist())throw new Error("복원 내용을 저장하지 못했어요.");
-    if(typeof syncNotebook === "function")await syncNotebook();
     navigate("review");$("reset-message").textContent="초기화 전 기록을 복원했어요.";
   } catch(error){$("reset-message").textContent=error.message || "복원하지 못했어요.";}
   finally {$("restore-notebook").disabled=false;}

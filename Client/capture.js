@@ -86,19 +86,12 @@ async function captureFromAddress() {
 
 function renderConnection() {
   content.innerHTML = `<section class="card connection-card">
-    <span class="kicker">기출콕 · 전자문제집 CBT</span>
-    <h2 class="question-area">문제 옆에 저장 버튼 붙이기</h2>
-    <p>아래 <strong>기출 오답 저장</strong> 버튼을 브라우저의 즐겨찾기 모음으로 한 번 끌어 놓으세요. 기존 ‘CBT 오답 저장’을 등록했다면 이 새 버튼으로 교체해 주세요.</p>
-    <div class="bookmark-target"><a class="btn primary" id="cbt-bookmark" draggable="true">기출 오답 저장</a><p class="small dim">즐겨찾기 모음이 안 보이면 Ctrl + Shift + B를 누르세요.</p></div>
-    <ol class="connection-steps"><li>기출 자료에서 원하는 회차를 엽니다. 기출콕은 <strong>학습 모드 또는 개별 문제</strong>, CBT는 <strong>문제와 답 보기</strong> 화면을 사용하세요.</li><li>즐겨찾기의 <strong>기출 오답 저장</strong>을 누릅니다. 기출콕에서는 먼저 <strong>정답 보기</strong>로 정답을 확인하세요.</li><li>문제에 생긴 <strong>내 오답노트에 저장</strong>을 누르면 이 사이트가 열리고 과목별로 저장됩니다. <strong>지금 다시 풀기</strong> 또는 나중에 오답노트에서 복습하세요.</li></ol>
-    <p class="helper">기출콕 2020~2026년 21개 회차와 CBT의 2020년 이후 정보처리기사를 지원해요. 문제·보기·정답·코드·그림을 저장하며, 원문 해설은 기출 사이트에서 확인할 수 있어요. 저장 버튼이 사라지면 즐겨찾기를 다시 눌러 주세요.</p>
-    <p id="bookmark-hint" class="status" role="status"></p>
+    <span class="kicker">기출콕 · 전자문제집 CBT</span><h2 class="question-area">기출 저장 확장프로그램</h2>
+    <p>한 번 설치하면 문제 제목 위에 <strong>오답노트에 저장</strong> 버튼이 자동으로 나타나요.</p>
+    <div class="row question-area"><a class="btn primary" href="/extension.zip" download="jeongcheogi-extension.zip">확장프로그램 다운로드</a></div>
+    <ol class="connection-steps"><li>다운로드한 ZIP의 압축을 풀고 폴더를 보관하세요.</li><li>Edge 주소창에 <strong>edge://extensions</strong>를 입력하세요. Chrome은 <strong>chrome://extensions</strong>입니다.</li><li><strong>개발자 모드</strong>를 켜고 <strong>압축 풀린 파일 로드</strong>에서 manifest.json이 있는 폴더를 선택하세요.</li><li>기출 문제 화면을 새로고침하세요. 이후에는 페이지에 들어갈 때마다 버튼이 자동으로 나타나요.</li></ol>
+    <p class="helper">기출콕은 학습 모드·개별 문제, CBT는 문제와 답 보기에서 정답을 확인한 뒤 저장하세요. 저장할 사이트는 브라우저 확장프로그램 메뉴에서 선택할 수 있어요. 같은 확장프로그램은 하나만 설치하면 됩니다.</p>
+    <p class="small dim question-area">PC Edge·Chrome용 로컬 설치본입니다. 설치 폴더를 지우거나 옮기면 동작하지 않아요.</p>
     <div class="row question-area"><button type="button" class="btn" data-go="library">기출 자료 열기</button><button type="button" class="btn" data-go="review">저장한 문제 보기</button></div>
   </section>`;
-  const bookmark = $("cbt-bookmark");
-  bookmark.href = "javascript:" + encodeURIComponent(studyBookmarkletCode(location.origin));
-  bookmark.addEventListener("click", (event) => {
-    event.preventDefault();
-    $("bookmark-hint").textContent = "이 버튼을 위쪽 즐겨찾기 모음으로 끌어 놓은 뒤, 기출콕 또는 CBT 문제 화면에서 즐겨찾기를 눌러 주세요.";
-  });
 }
