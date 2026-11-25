@@ -1,0 +1,33 @@
+-- MySQL 8.0+. Use a dedicated database and account for this application.
+CREATE TABLE IF NOT EXISTS users (
+ id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+ username_hash BINARY(32) NOT NULL UNIQUE,
+ username TEXT NOT NULL,
+ password_hash VARCHAR(512) CHARACTER SET ascii NOT NULL,
+ created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS sessions (
+ token_hash BINARY(32) PRIMARY KEY,
+ user_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ expires_at DATETIME(6) NOT NULL,
+ INDEX session_expiry(expires_at),
+ FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS notebooks (
+ user_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+ payload JSON NOT NULL,
+ revision BIGINT NOT NULL DEFAULT 0,
+ generation CHAR(36) CHARACTER SET ascii NOT NULL,
+ updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS documents (
+ user_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ document_hash BINARY(32) NOT NULL,
+ content_type VARCHAR(64) CHARACTER SET ascii NOT NULL,
+ body MEDIUMBLOB NOT NULL,
+ byte_size INT NOT NULL,
+ updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ PRIMARY KEY(user_id,document_hash),
+ FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
