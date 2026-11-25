@@ -9,6 +9,7 @@
   <ItemGroup><PackageReference Include="MySqlConnector" Version="2.6.2" /></ItemGroup>
   <ItemGroup><Compile Remove="tests/**" /><Content Remove="tests/**" /><None Remove="tests/**" /></ItemGroup>
   <ItemGroup>
+    <Content Remove="Client/**;Database/schema.sql;Ai/import-schema.json" />
     <Content Include="Client/**;Database/schema.sql;Ai/import-schema.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Remove="appsettings.Local.json" />
   </ItemGroup>
