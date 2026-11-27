@@ -1,12 +1,18 @@
-using System.Text.Json.Nodes;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
+
+if (args is ["--seed-catalog"])
+{
+    ExamCatalog.CreatePackagedDatabase(AppContext.BaseDirectory);
+    return;
+}
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false).AddEnvironmentVariables();
 if (int.TryParse(Environment.GetEnvironmentVariable("PORT"), out var port)) builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 11_000_000);
-builder.Services.AddSingleton(new ClientAssets(builder.Environment.ContentRootPath));
+var examCatalog = new ExamCatalog(builder.Environment.ContentRootPath);
+builder.Services.AddSingleton(new ClientAssets(builder.Environment.ContentRootPath, examCatalog));
 builder.Services.AddHttpClient<AiService>(client => client.Timeout = TimeSpan.FromSeconds(60));
 builder.Services.AddRateLimiter(options => {
     options.RejectionStatusCode = 429;
@@ -43,6 +49,13 @@ app.MapGet("/extension.zip", () => Results.File(ExtensionPackage.Create(builder.
 app.MapGet("/", (ClientAssets assets) => Results.Content(assets.Html, "text/html; charset=utf-8"));
 app.MapGet("/app.js", (ClientAssets assets) => Results.Content(assets.Script, "text/javascript; charset=utf-8"));
 app.MapGet("/healthz", () => Results.Text("ok"));
+app.MapGet("/api/catalog", () => Results.Json(new
+{
+    database = "SQLite",
+    packagedDatabase = examCatalog.PackagedDatabase,
+    total = examCatalog.Rounds.Count,
+    rounds = examCatalog.Rounds
+}));
 app.MapGet("/api/tutor", (AiService ai) => Results.Json(new { enabled = ai.Enabled, provider = "gemini", label = "Gemini" }));
 app.MapPost("/api/tutor", (HttpContext ctx, AiService ai) => ai.Tutor(ctx)).RequireRateLimiting("ai");
 app.MapPost("/api/import", (HttpContext ctx, AiService ai) => ai.Extract(ctx)).RequireRateLimiting("ai");
