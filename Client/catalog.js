@@ -8,3 +8,33 @@ function safeQuestionImage(value) {
     return allowed ? url.href : "";
   } catch { return ""; }
 }
+
+async function readCbtCatalogQuestion(examRef, number) {
+  try {
+    const response = await fetch(`/api/catalog/cbt/${examRef}/${number}`, { signal: AbortSignal.timeout(4500) });
+    if (response.status === 404) return { question: null };
+    if (!response.ok) return { unavailable: true };
+    const { stem, options, answer, sourceTitle, sourceUrl, licenseUrl } = await response.json();
+    if (typeof stem !== "string" || !stem.trim() || !Array.isArray(options) || options.length !== 4 ||
+        options.some(option => typeof option !== "string" || !option.trim()) || ![1, 2, 3, 4].includes(answer)) {
+      return { unavailable: true };
+    }
+    return { question: { stem, options, answer, catalogCredit: { title: sourceTitle, sourceUrl, licenseUrl } } };
+  } catch {
+    return { unavailable: true };
+  }
+}
+
+function catalogCreditMarkup(credit) {
+  if (!credit?.title) return "";
+  const external = value => {
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" && !url.username && !url.password && !url.port ? escape(url.href) : "";
+    } catch { return ""; }
+  };
+  const source = external(credit.sourceUrl);
+  const license = external(credit.licenseUrl);
+  if (!source || !license) return "";
+  return `<p class="source-note">출처 <a href="${source}" target="_blank" rel="noopener">${escape(credit.title)}</a> · <a href="${license}" target="_blank" rel="noopener">이용 조건</a></p>`;
+}

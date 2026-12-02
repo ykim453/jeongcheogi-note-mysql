@@ -11,10 +11,14 @@ function readCbtProblemLink(input) {
   const number = Number(path[2]);
   const exam = exams.find(round => round.ref === Number(path[1]));
   if (!exam || number > 100) throw new Error("기출 자료에 CBT 링크가 있는 회차의 1~100번 문제를 추가할 수 있어요.");
+  return makeCbtQuestion(exam, number);
+}
+
+function makeCbtQuestion(exam, number) {
   return {
     id: `${exam.id}:${number}`, exam: exam.id, title: exam.title, kind: exam.kind, number,
     subject: Math.floor((number - 1) / 20), provider: "comcbt",
-    sourceUrl: `https://www.comcbt.com/cbt/problem/${path[1]}/${number}/`
+    sourceUrl: `https://www.comcbt.com/cbt/problem/${exam.ref}/${number}/`
   };
 }
 
@@ -45,16 +49,53 @@ function readPastedCbtQuestion(input, selectedAnswer) {
   }
   const answer = Number(selectedAnswer) || copiedAnswer;
   if (![1, 2, 3, 4].includes(answer)) throw new Error("앱에서 채점할 정답 번호를 선택해 주세요.");
-  return { stem, options, answer };
+  return { stem, options, answer, catalogCredit: undefined };
 }
 
 const cbtPasteDialog = $("cbt-paste-dialog");
 const cbtPasteForm = $("cbt-paste-form");
 const cbtPasteError = $("cbt-paste-error");
 let cbtPasteGeneration = 0;
+const cbtGridDialog = $("cbt-grid-dialog");
+const cbtGridError = $("cbt-grid-error");
+let cbtGridExam = null;
+let cbtGridGeneration = 0;
+let cbtGridBusy = false;
 
 $("close-cbt-paste").addEventListener("click", () => cbtPasteDialog.close());
-document.addEventListener("click", event => {
+$("close-cbt-grid").addEventListener("click", () => cbtGridDialog.close());
+
+document.addEventListener("click", async event => {
+  const pickRound = event.target.closest("[data-cbt-round]");
+  if (pickRound) {
+    cbtGridExam = exams.find(exam => exam.id === pickRound.dataset.cbtRound && exam.ref);
+    if (!cbtGridExam) return;
+    cbtGridGeneration++;
+    cbtGridBusy = false;
+    $("cbt-grid-title").textContent = `${cbtGridExam.title} CBT 문항 선택`;
+    cbtGridError.textContent = "";
+    $("cbt-grid").innerHTML = Array.from({length:100}, (_, index) =>
+      `<button type="button" class="btn" data-cbt-number="${index + 1}">${index + 1}번</button>`).join("");
+    cbtGridDialog.showModal();
+    return;
+  }
+
+  const pickQuestion = event.target.closest("[data-cbt-number]");
+  if (pickQuestion && cbtGridDialog.open && cbtGridExam && !cbtGridBusy) {
+    const generation = cbtGridGeneration;
+    const isCurrent = () => cbtGridDialog.open && generation === cbtGridGeneration;
+    cbtGridBusy = true;
+    cbtGridError.textContent = "문항을 여는 중이에요.";
+    try {
+      await openCbtReview(makeCbtQuestion(cbtGridExam, Number(pickQuestion.dataset.cbtNumber)), {}, isCurrent, cbtGridDialog);
+    } catch (error) {
+      if (isCurrent()) cbtGridError.textContent = error.message;
+    } finally {
+      if (generation === cbtGridGeneration) cbtGridBusy = false;
+    }
+    return;
+  }
+
   if (!event.target.closest("#open-cbt-paste")) return;
   cbtPasteGeneration++;
   cbtPasteForm.reset();
@@ -62,6 +103,47 @@ document.addEventListener("click", event => {
   cbtPasteError.textContent = "";
   cbtPasteDialog.showModal();
 });
+
+async function openCbtReview(question, fields, isCurrent, dialog) {
+  await Promise.resolve(accountReady);
+  if (!isCurrent()) return;
+  const key = storageKey;
+
+  let lookup = null;
+  if (!fields.stem && !isGraded(findQuestion(question.id)) && typeof readCbtCatalogQuestion === "function") {
+    const examRef = exams.find(exam => exam.id === question.exam)?.ref;
+    lookup = await readCbtCatalogQuestion(examRef, question.number);
+    if (!isCurrent() || key !== storageKey) return;
+  }
+
+  const save = () => {
+    if (!isCurrent() || key !== storageKey) return false;
+    refreshStoredData();
+    const previous = data;
+    const now = Date.now();
+    const existing = data.bank[question.id];
+    const original = !isGraded(existing) ? lookup?.question : null;
+    const item = { ...existing, ...question, ...original, ...fields, updatedAt: now };
+    const prior = recordFor(question.id);
+    const record = { ...prior, review: prior.review || "pending", removedAt: null, updatedAt: now };
+    data = { ...data, bank: { ...data.bank, [item.id]: item }, records: { ...data.records, [item.id]: record } };
+    if (persist()) return true;
+    data = previous;
+    throw new Error("저장 공간을 사용할 수 없어요. 공간을 확보한 뒤 다시 시도해 주세요.");
+  };
+
+  const saved = navigator.locks ? await navigator.locks.request(key, save) : save();
+  if (!saved) return;
+  dialog.close();
+  subjectFilter = "all";
+  reviewFilter = recordFor(question.id).review;
+  view = "review";
+  if (location.hash !== "#review") history.pushState(null, "", "#review");
+  startSession([question.id], "오답 복습", true);
+  announce(isGraded(findQuestion(question.id)) ? "앱에서 풀 수 있는 문항을 열었어요." :
+    lookup?.unavailable ? "등록된 문제를 확인하지 못했어요. CBT 원문을 열어 복습할 수 있어요." :
+    "CBT 원문을 열어 복습할 수 있어요.");
+}
 
 cbtPasteForm.addEventListener("submit", async event => {
   event.preventDefault();
@@ -74,29 +156,7 @@ cbtPasteForm.addEventListener("submit", async event => {
   try {
     const question = readCbtProblemLink($("cbt-paste-link").value);
     const fields = readPastedCbtQuestion($("cbt-paste-text").value, $("cbt-paste-answer").value);
-    await Promise.resolve(accountReady);
-    if (!isCurrent()) return;
-    const key = storageKey;
-    const save = () => {
-      if (!isCurrent() || key !== storageKey) return false;
-      refreshStoredData();
-      const previous = data;
-      const now = Date.now();
-      const item = { ...data.bank[question.id], ...question, ...fields, updatedAt: now };
-      const record = { ...recordFor(question.id), review: "pending", removedAt: null, updatedAt: now };
-      data = { ...data, bank: { ...data.bank, [item.id]: item }, records: { ...data.records, [item.id]: record } };
-      if (persist()) return true;
-      data = previous;
-      throw new Error("저장 공간을 사용할 수 없어요. 공간을 확보한 뒤 다시 저장해 주세요.");
-    };
-    const saved = navigator.locks ? await navigator.locks.request(key, save) : save();
-    if (!saved) return;
-    cbtPasteDialog.close();
-    subjectFilter = "all";
-    reviewFilter = "pending";
-    navigate("review");
-    announce(`${question.title} ${question.number}번을 오답노트에 저장했어요.`);
-    content.querySelector(`[data-review="${question.id}"]`)?.focus();
+    await openCbtReview(question, fields, isCurrent, cbtPasteDialog);
   } catch (error) {
     if (isCurrent()) cbtPasteError.textContent = error.message;
   } finally {

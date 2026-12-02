@@ -54,8 +54,11 @@ app.MapGet("/api/catalog", () => Results.Json(new
     database = "SQLite",
     packagedDatabase = examCatalog.PackagedDatabase,
     total = examCatalog.Rounds.Count,
+    questionCount = examCatalog.QuestionCount,
     rounds = examCatalog.Rounds
 }));
+app.MapGet("/api/catalog/cbt/{examRef:int}/{number:int}", (int examRef, int number) =>
+    examCatalog.FindQuestion(examRef, number) is { } question ? Results.Ok(question) : Results.NotFound());
 app.MapGet("/api/tutor", (AiService ai) => Results.Json(new { enabled = ai.Enabled, provider = "gemini", label = "Gemini" }));
 app.MapPost("/api/tutor", (HttpContext ctx, AiService ai) => ai.Tutor(ctx)).RequireRateLimiting("ai");
 app.MapPost("/api/import", (HttpContext ctx, AiService ai) => ai.Extract(ctx)).RequireRateLimiting("ai");

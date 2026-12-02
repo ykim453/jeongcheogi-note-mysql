@@ -1,10 +1,15 @@
 using Microsoft.Data.Sqlite;
+using System.Text.Json;
 
 public sealed class ExamCatalog
 {
     private const string DatabaseName = "exam-catalog.sqlite3";
+    private readonly IReadOnlyDictionary<(int ExamRef, int Number), CbtQuestion> _questions;
     public IReadOnlyList<ExamRound> Rounds { get; }
     public bool PackagedDatabase { get; }
+    public int QuestionCount => _questions.Count;
+
+    public CbtQuestion? FindQuestion(int examRef, int number) => _questions.GetValueOrDefault((examRef, number));
 
     public ExamCatalog(string root)
     {
@@ -36,6 +41,8 @@ public sealed class ExamCatalog
             throw new InvalidOperationException("The exam catalog is empty.");
 
         Rounds = rounds.AsReadOnly();
+        reader.Close();
+        _questions = ReadQuestions(connection);
     }
 
     public static void CreatePackagedDatabase(string root)
@@ -61,7 +68,8 @@ public sealed class ExamCatalog
         {
             DataSource = source,
             Mode = mode,
-            Pooling = false
+            Pooling = false,
+            ForeignKeys = true
         }.ToString());
         try
         {
@@ -82,9 +90,63 @@ public sealed class ExamCatalog
         command.Transaction = transaction;
         command.CommandText = File.ReadAllText(Path.Combine(root, "Database", "exam-catalog.sql"));
         command.ExecuteNonQuery();
+        InsertQuestions(command, root);
         transaction.Commit();
+    }
+
+    private static void InsertQuestions(SqliteCommand command, string root)
+    {
+        var path = Path.Combine(root, "Database", "cbt-question-seed.json");
+        var rows = JsonSerializer.Deserialize<CbtQuestion[]>(File.ReadAllText(path), JsonSerializerOptions.Web)
+            ?? throw new InvalidDataException("The CBT seed must be a JSON array.");
+        command.CommandText = """
+            INSERT INTO cbt_question (exam_ref, number, stem, choice1, choice2, choice3, choice4, answer, source_title, source_url, license_url)
+            VALUES ($ref, $number, $stem, $c1, $c2, $c3, $c4, $answer, $title, $source, $license)
+            """;
+        var names = new[] { "$ref", "$number", "$stem", "$c1", "$c2", "$c3", "$c4", "$answer", "$title", "$source", "$license" };
+        var parameters = names.Select(name => command.Parameters.AddWithValue(name, DBNull.Value)).ToArray();
+        foreach (var row in rows)
+        {
+            if (row is null || row.ExamRef < 1 || row.Number is < 1 or > 100 || row.Answer is < 1 or > 4 ||
+                !ValidText(row.Stem, 8000) || row.Options is not {Length: 4} || row.Options.Any(option => !ValidText(option, 6000)) ||
+                !ValidText(row.SourceTitle, 250) || !PublicHttpsUrl(row.SourceUrl) || !PublicHttpsUrl(row.LicenseUrl))
+                throw new InvalidDataException("Each CBT row needs four choices, an answer, a source and a license reference.");
+
+            object[] values = [row.ExamRef, row.Number, row.Stem, row.Options[0], row.Options[1], row.Options[2],
+                row.Options[3], row.Answer, row.SourceTitle, row.SourceUrl, row.LicenseUrl];
+            for (var i = 0; i < parameters.Length; i++) parameters[i].Value = values[i];
+            command.ExecuteNonQuery();
+        }
+    }
+
+    private static bool ValidText(string? value, int limit) => !string.IsNullOrWhiteSpace(value) && value.Length <= limit;
+
+    private static bool PublicHttpsUrl(string? value) => ValidText(value, 2000) &&
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps &&
+        uri.HostNameType == UriHostNameType.Dns && !uri.IsLoopback && uri.IsDefaultPort && uri.UserInfo.Length == 0;
+
+    private static IReadOnlyDictionary<(int, int), CbtQuestion> ReadQuestions(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT exam_ref, number, stem, choice1, choice2, choice3, choice4, answer, source_title, source_url, license_url
+            FROM cbt_question
+            """;
+        using var reader = command.ExecuteReader();
+        var result = new Dictionary<(int, int), CbtQuestion>();
+        while (reader.Read())
+        {
+            var question = new CbtQuestion(reader.GetInt32(0), reader.GetInt32(1), reader.GetString(2),
+                [reader.GetString(3), reader.GetString(4), reader.GetString(5), reader.GetString(6)], reader.GetInt32(7),
+                reader.GetString(8), reader.GetString(9), reader.GetString(10));
+            result.Add((question.ExamRef, question.Number), question);
+        }
+        return result;
     }
 }
 
 public sealed record ExamRound(string Id, int Year, string KokRound, string Title, string Date, int? Ref, string Kind,
     string Url, string? CbtUrl);
+
+public sealed record CbtQuestion(int ExamRef, int Number, string Stem, string[] Options, int Answer,
+    string SourceTitle, string SourceUrl, string LicenseUrl);

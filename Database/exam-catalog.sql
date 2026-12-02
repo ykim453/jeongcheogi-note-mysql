@@ -7,6 +7,21 @@ CREATE TABLE exam_round (
     PRIMARY KEY (year, round)
 ) STRICT;
 
+CREATE TABLE cbt_question (
+    exam_ref INTEGER NOT NULL REFERENCES exam_round(cbt_ref),
+    number INTEGER NOT NULL CHECK (number BETWEEN 1 AND 100),
+    stem TEXT NOT NULL,
+    choice1 TEXT NOT NULL,
+    choice2 TEXT NOT NULL,
+    choice3 TEXT NOT NULL,
+    choice4 TEXT NOT NULL,
+    answer INTEGER NOT NULL CHECK (answer BETWEEN 1 AND 4),
+    source_title TEXT NOT NULL,
+    source_url TEXT NOT NULL,
+    license_url TEXT NOT NULL,
+    PRIMARY KEY (exam_ref, number)
+) STRICT;
+
 INSERT INTO exam_round (year, round, title, exam_date, cbt_ref) VALUES
     (2026, 3, '2026년 3회', '08.07', NULL),
     (2026, 2, '2026년 2회', '05.09', NULL),
