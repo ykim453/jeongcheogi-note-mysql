@@ -7,7 +7,7 @@ public sealed class ClientAssets
     public ClientAssets(string root, ExamCatalog catalog)
     {
         string Read(string name) => File.ReadAllText(Path.Combine(root, "Client", name));
-        string[] files = ["catalog.js","capture.js","study-history.mjs","app.js","import.js","local-start.js","reset.js"];
+        string[] files = ["catalog.js","capture.js","study-history.mjs","app.js","import.js","cbt-paste.js","local-start.js","reset.js"];
         var rounds = JsonSerializer.Serialize(catalog.Rounds, JsonSerializerOptions.Web);
         Script = $"(()=>{{\nconst exams = {rounds};\n" +
             string.Join("\n", files.Select(f => Regex.Replace(Read(f), @"^export ", "", RegexOptions.Multiline))) + "\n})();";

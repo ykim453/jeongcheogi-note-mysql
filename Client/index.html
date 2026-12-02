@@ -89,6 +89,25 @@ main{max-width:1360px;margin:auto;padding:32px 32px 36px}.hero{border-radius:18p
     <div class="row"><button type="submit" class="btn primary">오답노트에 저장</button></div>
   </form>
 </dialog>
+<dialog id="cbt-paste-dialog" aria-labelledby="cbt-paste-title">
+  <form id="cbt-paste-form">
+    <div class="row between"><h2 id="cbt-paste-title">CBT 문제 추가</h2><button type="button" class="btn ghost" id="close-cbt-paste">닫기</button></div>
+    <p class="dim small" id="cbt-paste-help">CBT에서 ‘AI 질문용 복사’를 눌러 복사한 내용이나 개별 문제 주소를 붙여넣으세요. 주소만 저장하면 복습할 때 원문을 열 수 있어요.</p>
+    <div class="fields">
+      <label>CBT 개별 문제 주소<input class="input" id="cbt-paste-link" type="text" autocomplete="off" spellcheck="false" maxlength="2000" aria-describedby="cbt-paste-help" placeholder="www.comcbt.com/cbt/problem/15337/1/" required></label>
+      <details>
+        <summary>앱에서 풀 수 있도록 본문과 선택지 추가</summary>
+        <div class="fields">
+          <label>문제 본문과 선택지 4개<textarea class="input" id="cbt-paste-text" rows="6" maxlength="10000" placeholder="문제 본문&#10;1. 첫 번째 선택지&#10;2. 두 번째 선택지&#10;3. 세 번째 선택지&#10;4. 네 번째 선택지"></textarea></label>
+          <label>정답 번호<select class="input" id="cbt-paste-answer"><option value="">붙여넣은 정답 사용</option><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+        </div>
+      </details>
+    </div>
+    <p id="cbt-paste-error" class="status error" role="alert"></p>
+    <button type="submit" class="btn primary" id="save-cbt-paste">오답노트에 저장</button>
+  </form>
+</dialog>
+
 <dialog id="import-dialog" aria-labelledby="import-title">
   <div class="row between"><h2 id="import-title">문제 파일 가져오기</h2><button type="button" class="btn ghost" id="close-import">닫기</button></div>
   <p class="dim small">사진·PDF를 객관식 문제로 변환해요. 추출한 내용과 정답을 확인한 뒤 저장하세요.</p>
