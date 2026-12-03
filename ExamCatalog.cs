@@ -117,16 +117,20 @@ public sealed class ExamCatalog
         var parameters = names.Select(name => command.Parameters.AddWithValue(name, DBNull.Value)).ToArray();
         foreach (var row in rows)
         {
-            if (row is null || row.ExamRef < 1 || row.Number is < 1 or > 100 || row.Answer is < 1 or > 4 ||
-                !ValidText(row.Stem, 8000) || row.Options is not {Length: 4} || row.Options.Any(option => !ValidText(option, 6000)) ||
-                !ValidText(row.SourceTitle, 250) || !PublicHttpsUrl(row.SourceUrl) || !PublicHttpsUrl(row.LicenseUrl))
-                throw new InvalidDataException("Each CBT row needs four choices, an answer, a source and a license reference.");
-
+            ValidateQuestion(row);
             object[] values = [row.ExamRef, row.Number, row.Stem, row.Options[0], row.Options[1], row.Options[2],
                 row.Options[3], row.Answer, row.SourceTitle, row.SourceUrl, row.LicenseUrl];
             for (var i = 0; i < parameters.Length; i++) parameters[i].Value = values[i];
             command.ExecuteNonQuery();
         }
+    }
+
+    internal static void ValidateQuestion(CbtQuestion? row)
+    {
+        if (row is null || row.ExamRef < 1 || row.Number is < 1 or > 100 || row.Answer is < 1 or > 4 ||
+            !ValidText(row.Stem, 8000) || row.Options is not { Length: 4 } || row.Options.Any(option => !ValidText(option, 6000)) ||
+            !ValidText(row.SourceTitle, 250) || !PublicHttpsUrl(row.SourceUrl) || !PublicHttpsUrl(row.LicenseUrl))
+            throw new InvalidDataException("Each CBT row needs four choices, an answer, a source and a license reference.");
     }
 
     private static bool ValidText(string? value, int limit) => !string.IsNullOrWhiteSpace(value) && value.Length <= limit;

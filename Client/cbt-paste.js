@@ -55,28 +55,41 @@ function readPastedCbtQuestion(input, selectedAnswer) {
 const cbtPasteDialog = $("cbt-paste-dialog");
 const cbtPasteForm = $("cbt-paste-form");
 const cbtPasteError = $("cbt-paste-error");
-let cbtPasteGeneration = 0;
+const cbtPasteStatus = $("cbt-paste-status");
+const cbtPasteSubmit = $("save-cbt-paste");
+let cbtPasteRequest = null;
+
+function resetCbtPasteRequest() {
+  cbtPasteRequest?.abort();
+  cbtPasteRequest = null;
+  cbtPasteSubmit.disabled = false;
+  cbtPasteStatus.textContent = "";
+}
 
 $("close-cbt-paste").addEventListener("click", () => cbtPasteDialog.close());
+cbtPasteDialog.addEventListener("close", () => {
+  if (!cbtPasteDialog.open) resetCbtPasteRequest();
+});
 
 document.addEventListener("click", event => {
   if (!event.target.closest("#open-cbt-paste")) return;
-  cbtPasteGeneration++;
+  resetCbtPasteRequest();
   cbtPasteForm.reset();
   cbtPasteForm.querySelector("details").open = false;
   cbtPasteError.textContent = "";
   cbtPasteDialog.showModal();
 });
 
-async function openCbtReview(question, fields, isCurrent) {
+async function openCbtReview(question, fields, isCurrent, signal) {
   await Promise.resolve(accountReady);
   if (!isCurrent()) return;
   const key = storageKey;
 
   let lookup = null;
-  if (!fields.stem && !isGraded(findQuestion(question.id)) && typeof readCbtCatalogQuestion === "function") {
+  if (!fields.stem && !isGraded(findQuestion(question.id))) {
     const examRef = exams.find(exam => exam.id === question.exam)?.ref;
-    lookup = await readCbtCatalogQuestion(examRef, question.number);
+    cbtPasteStatus.textContent = "문제 출처를 확인하는 중이에요.";
+    lookup = await readCbtCatalogQuestion(examRef, question.number, signal);
     if (!isCurrent() || key !== storageKey) return;
   }
 
@@ -105,25 +118,25 @@ async function openCbtReview(question, fields, isCurrent) {
   if (location.hash !== "#review") history.pushState(null, "", "#review");
   startSession([question.id], "오답 복습", true);
   announce(isGraded(findQuestion(question.id)) ? "앱에서 풀 수 있는 문항을 열었어요." :
-    lookup?.unavailable ? "등록된 문제를 확인하지 못했어요. CBT 원문을 열어 복습할 수 있어요." :
-    "등록된 문제 본문이 없어요. CBT 원문에서 복습할 수 있어요.");
+    lookup?.unavailable ? "지금 본문을 불러오지 못했어요. CBT 원문을 열어 복습할 수 있어요." :
+    "이 주소에서 불러올 수 있는 본문이 없어요. CBT 원문을 열어 복습할 수 있어요.");
 }
 
 cbtPasteForm.addEventListener("submit", async event => {
   event.preventDefault();
-  const submit = $("save-cbt-paste");
-  if (submit.disabled) return;
-  const generation = cbtPasteGeneration;
-  const isCurrent = () => cbtPasteDialog.open && generation === cbtPasteGeneration;
-  submit.disabled = true;
+  if (cbtPasteRequest) return;
+  const request = new AbortController();
+  cbtPasteRequest = request;
+  const isCurrent = () => cbtPasteDialog.open && request === cbtPasteRequest;
+  cbtPasteSubmit.disabled = true;
   cbtPasteError.textContent = "";
   try {
     const question = readCbtProblemLink($("cbt-paste-link").value);
     const fields = readPastedCbtQuestion($("cbt-paste-text").value, $("cbt-paste-answer").value);
-    await openCbtReview(question, fields, isCurrent);
+    await openCbtReview(question, fields, isCurrent, request.signal);
   } catch (error) {
     if (isCurrent()) cbtPasteError.textContent = error.message;
   } finally {
-    submit.disabled = false;
+    if (request === cbtPasteRequest) resetCbtPasteRequest();
   }
 });

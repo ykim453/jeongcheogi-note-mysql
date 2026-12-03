@@ -2,6 +2,8 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging.Abstractions;
 
 const string fixtureHost = "cbt-fixtures.example";
 const string validPage = """
@@ -84,6 +86,63 @@ try
     var packaged = new ExamCatalog(root.FullName);
     Check(packaged.PackagedDatabase && packaged.FindQuestion(15337, 1)?.Answer == 2,
         "The deployment SQLite packager must include the crawled question.");
+    var packagedPath = Path.Combine(databaseDirectory.FullName, "exam-catalog.sqlite3");
+    var expectedDatabase = File.ReadAllBytes(packagedPath);
+
+    using var liveHandler = new FixturePages(fixtureHost, new Dictionary<string, string>
+    {
+        ["/live"] = validPage,
+        ["/malformed"] = malformedPage
+    });
+    var clients = new FixtureClientFactory(liveHandler);
+    using var cache = new MemoryCache(new MemoryCacheOptions());
+    var logger = NullLogger<CbtQuestionLookup>.Instance;
+    using var noSources = new CbtQuestionLookup(packaged, null, clients, cache, logger);
+    var noSource = await noSources.LookupAsync(15337, 4);
+    Check(noSources.ConfiguredQuestionCount == 0 && noSource.Question is null && !noSource.Unavailable,
+        "A deployment without live sources should report a normal catalog miss.");
+    Check(liveHandler.Requests.Count == 0, "A lookup without an approved source must make no HTTP requests.");
+
+    var liveManifest = ManifestJson(fixtureHost, ("unused-seeded", 15337, 2), ("live", 15337, 4),
+        ("missing", 15337, 5), ("malformed", 15337, 6));
+    using var live = new CbtQuestionLookup(packaged, liveManifest, clients, cache, logger);
+    Check(live.ConfiguredQuestionCount == 4, "The live lookup should load each explicit configured question.");
+    var unknown = await live.LookupAsync(99999, 1);
+    var unlisted = await live.LookupAsync(15337, 7);
+    Check(unknown.Question is null && !unknown.Unavailable && unlisted.Question is null && !unlisted.Unavailable,
+        "Unknown or unlisted questions should return a normal catalog miss.");
+    var saved = await live.LookupAsync(15337, 2);
+    Check(saved.Question?.Stem == original.Stem && !saved.Unavailable,
+        "SQLite should remain the first source for a question already stored in the catalog.");
+    Check(liveHandler.Requests.Count == 0, "Unlisted and locally seeded questions must make no HTTP requests.");
+
+    var fetched = await live.LookupAsync(15337, 4);
+    Check(fetched.Question is { ExamRef: 15337, Number: 4, Answer: 2 } && !fetched.Unavailable,
+        "A titled source page should yield the requested live question and answer.");
+    Check(fetched.Question?.Stem == "SQL & 관계형 데이터베이스 연습" &&
+          fetched.Question.Options.SequenceEqual(["SELECT", "INSERT", "UPDATE", "DELETE"]),
+        "Live lookup did not preserve the text or display order.");
+    Check(fetched.Question?.SourceTitle == "테스트용 공개 연습 문제" &&
+          fetched.Question.SourceUrl == $"https://{fixtureHost}/live" &&
+          fetched.Question.LicenseUrl == $"https://{fixtureHost}/license",
+        "Live lookup must retain attribution and license metadata.");
+    var cached = await live.LookupAsync(15337, 4);
+    Check(cached.Question?.Stem == fetched.Question?.Stem && !cached.Unavailable &&
+          liveHandler.Requests.SequenceEqual(["/live"]),
+        "A repeated lookup should use the cache without fetching the source again.");
+
+    var missing = await live.LookupAsync(15337, 5);
+    var repeatedMissing = await live.LookupAsync(15337, 5);
+    var malformed = await live.LookupAsync(15337, 6);
+    Check(missing.Question is null && missing.Unavailable &&
+          repeatedMissing.Question is null && repeatedMissing.Unavailable &&
+          malformed.Question is null && malformed.Unavailable,
+        "A missing page or malformed question should return the source-unavailable result for the safe fallback.");
+    Check(liveHandler.Requests.SequenceEqual(["/live", "/missing", "/malformed"]),
+        "Each lookup should fetch just its approved page.");
+    Check(expectedSeed.SequenceEqual(File.ReadAllBytes(seedPath)) &&
+          expectedDatabase.SequenceEqual(File.ReadAllBytes(packagedPath)),
+        "Live requests must not rewrite the seed or the packaged SQLite database.");
     Console.WriteLine("CBT crawler checks passed.");
 }
 finally
@@ -92,6 +151,11 @@ finally
 }
 
 static void WriteManifest(string path, string host, params (string Page, int ExamRef, int Number)[] pages)
+{
+    File.WriteAllText(path, ManifestJson(host, pages));
+}
+
+static string ManifestJson(string host, params (string Page, int ExamRef, int Number)[] pages)
 {
     var contents = new
     {
@@ -108,7 +172,7 @@ static void WriteManifest(string path, string host, params (string Page, int Exa
             }
         }
     };
-    File.WriteAllText(path, JsonSerializer.Serialize(contents));
+    return JsonSerializer.Serialize(contents);
 }
 
 static async Task ExpectRejectedAsync(Func<Task<int>> crawl)
@@ -132,14 +196,22 @@ static void Check(bool passed, string message)
 
 sealed class FixturePages(string host, IReadOnlyDictionary<string, string> pages) : HttpMessageHandler
 {
+    public List<string> Requests { get; } = [];
+
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (request.Method != HttpMethod.Get || request.RequestUri is not { Scheme: "https" } uri || uri.Host != host)
             throw new InvalidOperationException("The crawler requested an unexpected fixture address.");
 
+        Requests.Add(uri.AbsolutePath);
         return Task.FromResult(pages.TryGetValue(uri.AbsolutePath, out var page)
             ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(page, Encoding.UTF8, "text/html") }
             : new HttpResponseMessage(HttpStatusCode.NotFound));
     }
+}
+
+sealed class FixtureClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+{
+    public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
 }

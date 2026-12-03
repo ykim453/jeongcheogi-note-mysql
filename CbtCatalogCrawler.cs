@@ -10,23 +10,15 @@ public static class CbtCatalogCrawler
         var databaseFolder = Path.Combine(root, "Database");
         var seed = Path.Combine(databaseFolder, "cbt-question-seed.json");
         var document = await File.ReadAllTextAsync(manifestPath, cancellationToken);
-        var manifest = JsonSerializer.Deserialize<CrawlManifest>(document, JsonSerializerOptions.Web)
-            ?? throw new InvalidDataException("The crawl manifest must contain sources.");
-        var pages = PlanPages(manifest, new ExamCatalog(root));
-        var parser = new HtmlParser();
+        var pages = PlanPages(document, new ExamCatalog(root));
+        if (pages.Count == 0)
+            throw new InvalidDataException("The crawl manifest must contain at least one question page.");
         var fetched = new List<CbtQuestion>(pages.Count);
-        foreach (var (source, page) in pages)
+        foreach (var target in pages.Values)
         {
             if (fetched.Count > 0)
                 await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
-            using var response = await client.GetAsync(page.Url, cancellationToken);
-            if (!response.IsSuccessStatusCode)
-                throw new HttpRequestException($"Question {page.ExamRef}/{page.Number} returned HTTP {(int)response.StatusCode}.");
-            if (response.Content.Headers.ContentType?.MediaType is not ("text/html" or "application/xhtml+xml"))
-                throw InvalidPage(page, "The server did not return HTML.");
-            var html = await response.Content.ReadAsStringAsync(cancellationToken);
-            using var parsed = await parser.ParseDocumentAsync(html, cancellationToken);
-            fetched.Add(ReadQuestion(parsed, source, page));
+            fetched.Add(await FetchQuestionAsync(client, target, cancellationToken));
         }
 
         using var seedLock = new FileStream(Path.Combine(databaseFolder, ".cbt-crawl.lock"),
@@ -52,13 +44,24 @@ public static class CbtCatalogCrawler
         return fetched.Count;
     }
 
-    private static List<(CrawlSource, CrawlPage)> PlanPages(CrawlManifest manifest, ExamCatalog catalog)
+    internal const string HttpClientName = "cbt-questions";
+
+    internal static HttpClientHandler CreateHandler() => new() { AllowAutoRedirect = false, UseCookies = false };
+
+    internal static void ConfigureClient(HttpClient client, TimeSpan timeout)
     {
-        if (manifest.Sources is not { Length: > 0 })
-            throw new InvalidDataException("The crawl manifest must contain at least one source.");
+        client.Timeout = timeout;
+        client.MaxResponseContentBufferSize = 2 * 1024 * 1024;
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("JeongcheogiNote-Catalog/1.0");
+    }
+
+    internal static IReadOnlyDictionary<(int ExamRef, int Number), CrawlTarget> PlanPages(string json, ExamCatalog catalog)
+    {
+        var manifest = JsonSerializer.Deserialize<CrawlManifest>(json, JsonSerializerOptions.Web);
+        if (manifest?.Sources is null)
+            throw new InvalidDataException("The crawl manifest must contain a sources array.");
         var examRefs = catalog.Rounds.Select(round => round.Ref).ToHashSet();
-        var keys = new HashSet<(int, int)>();
-        var pages = new List<(CrawlSource, CrawlPage)>();
+        var pages = new Dictionary<(int, int), CrawlTarget>();
         foreach (var source in manifest.Sources)
         {
             if (source is null || string.IsNullOrWhiteSpace(source.Title) || source.Title.Length > 250 ||
@@ -72,12 +75,29 @@ public static class CbtCatalogCrawler
                     throw new InvalidDataException("Each question page requires a public HTTPS URL.");
                 if (!examRefs.Contains(page.ExamRef) || page.Number is < 1 or > 100)
                     throw InvalidPage(page, "The CBT question does not belong to a catalogued round.");
-                if (!keys.Add((page.ExamRef, page.Number)))
+                if (!pages.TryAdd((page.ExamRef, page.Number), new CrawlTarget(source, page)))
                     throw InvalidPage(page, "The CBT question appears more than once in the manifest.");
-                pages.Add((source, page));
             }
         }
         return pages;
+    }
+
+    internal static async Task<CbtQuestion> FetchQuestionAsync(HttpClient client, CrawlTarget target,
+        CancellationToken cancellationToken)
+    {
+        var (source, page) = target;
+        using var response = await client.GetAsync(page.Url, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException($"Question {page.ExamRef}/{page.Number} returned HTTP {(int)response.StatusCode}.");
+        var mediaType = response.Content.Headers.ContentType?.MediaType;
+        if (!string.Equals(mediaType, "text/html", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(mediaType, "application/xhtml+xml", StringComparison.OrdinalIgnoreCase))
+            throw InvalidPage(page, "The server did not return HTML.");
+        var html = await response.Content.ReadAsStringAsync(cancellationToken);
+        using var parsed = await new HtmlParser().ParseDocumentAsync(html, cancellationToken);
+        var question = ReadQuestion(parsed, source, page);
+        ExamCatalog.ValidateQuestion(question);
+        return question;
     }
 
     private static CbtQuestion ReadQuestion(IDocument document, CrawlSource source, CrawlPage page)
@@ -123,7 +143,8 @@ public static class CbtCatalogCrawler
         new($"CBT {page.ExamRef}/{page.Number}: {reason}");
 
     private sealed record CrawlManifest(CrawlSource[] Sources);
-    private sealed record CrawlSource(string Title, string LicenseUrl, string StemSelector, string ChoiceSelector,
+    internal sealed record CrawlSource(string Title, string LicenseUrl, string StemSelector, string ChoiceSelector,
         string AnswerSelector, CrawlPage[] Pages);
-    private sealed record CrawlPage(string Url, int ExamRef, int Number);
+    internal sealed record CrawlPage(string Url, int ExamRef, int Number);
+    internal sealed record CrawlTarget(CrawlSource Source, CrawlPage Page);
 }

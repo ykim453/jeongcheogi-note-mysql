@@ -9,9 +9,11 @@ function safeQuestionImage(value) {
   } catch { return ""; }
 }
 
-async function readCbtCatalogQuestion(examRef, number) {
+async function readCbtCatalogQuestion(examRef, number, signal) {
   try {
-    const response = await fetch(`/api/catalog/cbt/${examRef}/${number}`, { signal: AbortSignal.timeout(4500) });
+    const response = await fetch(`/api/catalog/cbt/${examRef}/${number}`, {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(6500)])
+    });
     if (response.status === 404) return { question: null };
     if (!response.ok) return { unavailable: true };
     const { stem, options, answer, sourceTitle, sourceUrl, licenseUrl } = await response.json();

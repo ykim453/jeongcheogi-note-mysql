@@ -7,9 +7,20 @@ cbt-question-seed.json에는 공개 웹앱 게시가 허용되고 문항 순서�
 항목별 필드는 examRef(예: 15337), number, stem, options(순서대로 4개), answer(1~4),
 sourceTitle, sourceUrl, licenseUrl입니다. 같은 회차·문항은 한 번만 등록합니다. 값은 배포 빌드에서 검증됩니다.
 허용 범위와 출처를 명시할 수 있는 텍스트 문항만 지원합니다. 표·그림이 필요한 문항은 별도로 처리합니다.
-현재 등록 문항은 없습니다. 운영 화면은 등록되지 않은 문항의 CBT 원문 링크를 보여줍니다.
+기본 데이터에 등록된 문항은 없습니다.
 
-웹 원본에서 등록하기
+주소를 붙여넣을 때 웹 원본에서 불러오기
+
+cbt-crawl-sources.example.json과 같은 형식으로 출처와 문항을 설정하고
+설정 JSON 전체를 서버 환경 변수 CBT_LIVE_SOURCES_JSON에 입력합니다.
+자동 수집과 앱 게시가 허용된 문항 페이지 URL 및 이용 조건을 등록합니다.
+이용자가 CBT 개별 문항 주소를 넣으면 서버는 회차 ID와 번호로 등록된 출처를 찾아
+본문·선택지·정답을 읽습니다. 먼저 SQLite에 있는 문항을 확인하고,
+등록 출처에서 새로 읽은 문항은 메모리에 15분간 보관합니다.
+출처 주소가 등록되지 않았거나 접속이 지연되면 CBT 원문 링크를 표시합니다.
+/api/catalog의 liveQuestionCount에서 실시간 조회 대상 수를 확인할 수 있습니다.
+
+웹 원본에서 미리 등록하기
 
 1. cbt-crawl-sources.example.json을 cbt-crawl-sources.local.json으로 복사합니다.
 2. 자동 수집과 배포가 허용된 공개 HTTPS 문항 주소, 출처, 이용 조건 링크를 입력합니다.

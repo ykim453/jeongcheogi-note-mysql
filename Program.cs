@@ -9,13 +9,8 @@ if (args is ["--seed-catalog"])
 
 if (args is ["--crawl-cbt", var manifestPath])
 {
-    using var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false };
-    using var client = new HttpClient(handler)
-    {
-        Timeout = TimeSpan.FromSeconds(20),
-        MaxResponseContentBufferSize = 2 * 1024 * 1024
-    };
-    client.DefaultRequestHeaders.UserAgent.ParseAdd("JeongcheogiNote-Catalog/1.0");
+    using var client = new HttpClient(CbtCatalogCrawler.CreateHandler());
+    CbtCatalogCrawler.ConfigureClient(client, TimeSpan.FromSeconds(20));
     try
     {
         var count = await CbtCatalogCrawler.CrawlAsync(Directory.GetCurrentDirectory(), manifestPath, client);
@@ -37,6 +32,14 @@ if (int.TryParse(Environment.GetEnvironmentVariable("PORT"), out var port)) buil
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 11_000_000);
 var examCatalog = new ExamCatalog(builder.Environment.ContentRootPath);
 builder.Services.AddSingleton(new ClientAssets(builder.Environment.ContentRootPath, examCatalog));
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient(CbtCatalogCrawler.HttpClientName,
+    client => CbtCatalogCrawler.ConfigureClient(client, TimeSpan.FromSeconds(3)))
+    .ConfigurePrimaryHttpMessageHandler(CbtCatalogCrawler.CreateHandler);
+builder.Services.AddSingleton(services => new CbtQuestionLookup(examCatalog, builder.Configuration["CBT_LIVE_SOURCES_JSON"],
+    services.GetRequiredService<IHttpClientFactory>(),
+    services.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(),
+    services.GetRequiredService<ILogger<CbtQuestionLookup>>()));
 builder.Services.AddHttpClient<AiService>(client => client.Timeout = TimeSpan.FromSeconds(60));
 builder.Services.AddRateLimiter(options => {
     options.RejectionStatusCode = 429;
@@ -72,16 +75,23 @@ app.UseRateLimiter();
 app.MapGet("/", (ClientAssets assets) => Results.Content(assets.Html, "text/html; charset=utf-8"));
 app.MapGet("/app.js", (ClientAssets assets) => Results.Content(assets.Script, "text/javascript; charset=utf-8"));
 app.MapGet("/healthz", () => Results.Text("ok"));
-app.MapGet("/api/catalog", () => Results.Json(new
+app.MapGet("/api/catalog", (CbtQuestionLookup lookup) => Results.Json(new
 {
     database = "SQLite",
     packagedDatabase = examCatalog.PackagedDatabase,
     total = examCatalog.Rounds.Count,
     questionCount = examCatalog.QuestionCount,
+    liveQuestionCount = lookup.ConfiguredQuestionCount,
     rounds = examCatalog.Rounds
 }));
-app.MapGet("/api/catalog/cbt/{examRef:int}/{number:int}", (int examRef, int number) =>
-    examCatalog.FindQuestion(examRef, number) is { } question ? Results.Ok(question) : Results.NotFound());
+app.MapGet("/api/catalog/cbt/{examRef:int}/{number:int}", async (int examRef, int number,
+    CbtQuestionLookup lookup, CancellationToken cancellationToken) =>
+{
+    var result = await lookup.LookupAsync(examRef, number, cancellationToken);
+    if (result.Question is { } question)
+        return Results.Ok(question);
+    return result.Unavailable ? Results.StatusCode(StatusCodes.Status503ServiceUnavailable) : Results.NotFound();
+});
 app.MapGet("/api/tutor", (AiService ai) => Results.Json(new { enabled = ai.Enabled, provider = "gemini", label = "Gemini" }));
 app.MapPost("/api/tutor", (HttpContext ctx, AiService ai) => ai.Tutor(ctx)).RequireRateLimiting("ai");
 app.MapPost("/api/import", (HttpContext ctx, AiService ai) => ai.Extract(ctx)).RequireRateLimiting("ai");
