@@ -32,27 +32,43 @@ function validateCapturedQuestion(raw) {
 }
 
 async function captureFromAddress() {
-  if (!location.hash.startsWith("#capture=")) return false;
-  const encoded = location.hash.slice(9);
+  const hash = location.hash;
+  if (!hash.startsWith("#capture=")) return false;
+  const encoded = hash.slice(9);
+  const key = storageKey;
   let question;
   try {
     if (encoded.length > 100000) throw new Error("문제 내용이 너무 길어요.");
-    question = validateCapturedQuestion(JSON.parse(decodeURIComponent(encoded)));
+    const payload = JSON.parse(decodeURIComponent(encoded));
+    question = validateCapturedQuestion(payload);
+    const openReview = payload.openReview === true;
     const save = () => {
+      if (location.hash !== hash || storageKey !== key) return false;
       refreshStoredData();
-      const previous = data.bank[question.id];
-      data.bank[question.id] = {...previous, ...question};
-      // Keep an existing memo when the same question is captured again.
+      const previous = data;
+      const existing = data.bank[question.id];
+      const savedQuestion = openReview && isGraded(existing) ? existing : {...existing, ...question};
       const before = recordFor(question.id);
-      data.records[question.id] = {...before, removedAt:null, review:"pending", updatedAt:Date.now()};
-      if (!persist()) throw new Error("브라우저 저장 공간이 부족해요. 아래 버튼으로 저장을 다시 시도해 주세요.");
+      const review = openReview ? before.review || "pending" : "pending";
+      data = {
+        ...data,
+        bank: {...data.bank, [question.id]:savedQuestion},
+        records: {...data.records, [question.id]:{...before, removedAt:null, review, updatedAt:Date.now()}},
+      };
+      if (persist()) return true;
+      data = previous;
+      throw new Error("브라우저 저장 공간이 부족해요. 아래 버튼으로 저장을 다시 시도해 주세요.");
     };
-    if (navigator.locks) await navigator.locks.request(storageKey, save);
-    else save();
+    const saved = navigator.locks ? await navigator.locks.request(key, save) : save();
+    if (!saved || location.hash !== hash || storageKey !== key) return true;
     history.replaceState(null,"","#review");
     view = "review";
     subjectFilter = "all";
-    reviewFilter = "pending";
+    reviewFilter = recordFor(question.id).review;
+    if (openReview) {
+      startSession([question.id], "오답 복습", true);
+      return true;
+    }
     session = null;
     render();
     const banner = document.createElement("section");
