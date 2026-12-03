@@ -7,6 +7,30 @@ if (args is ["--seed-catalog"])
     return;
 }
 
+if (args is ["--crawl-cbt", var manifestPath])
+{
+    using var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false };
+    using var client = new HttpClient(handler)
+    {
+        Timeout = TimeSpan.FromSeconds(20),
+        MaxResponseContentBufferSize = 2 * 1024 * 1024
+    };
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("JeongcheogiNote-Catalog/1.0");
+    try
+    {
+        var count = await CbtCatalogCrawler.CrawlAsync(Directory.GetCurrentDirectory(), manifestPath, client);
+        Console.WriteLine($"SQLite seed updated from {count} question pages.");
+    }
+    catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or HttpRequestException or
+        TaskCanceledException or System.Text.Json.JsonException or Microsoft.Data.Sqlite.SqliteException or
+        AngleSharp.Dom.DomException)
+    {
+        Console.Error.WriteLine($"CBT crawl failed: {error.Message}");
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false).AddEnvironmentVariables();
 if (int.TryParse(Environment.GetEnvironmentVariable("PORT"), out var port)) builder.WebHost.UseUrls($"http://0.0.0.0:{port}");

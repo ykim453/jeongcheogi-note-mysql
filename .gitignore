@@ -9,3 +9,6 @@ appsettings.Local.json
 *.zip
 *.log
 TestResults/
+Database/cbt-crawl-sources.local.json
+Database/.cbt-crawl.lock
+Database/cbt-question-seed.json.*.tmp

@@ -1,0 +1,18 @@
+{
+  "sources": [
+    {
+      "title": "이용을 허락한 원본 제공처",
+      "licenseUrl": "https://example.com/license",
+      "stemSelector": ".question",
+      "choiceSelector": ".choices > li",
+      "answerSelector": ".choices > .correct",
+      "pages": [
+        {
+          "url": "https://example.com/questions/1",
+          "examRef": 0,
+          "number": 1
+        }
+      ]
+    }
+  ]
+}

@@ -83,22 +83,32 @@ public sealed class ExamCatalog
         }
     }
 
-    private static void ApplySeed(SqliteConnection connection, string root)
+    private static void ApplySeed(SqliteConnection connection, string root, IReadOnlyList<CbtQuestion>? rows = null)
     {
         using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = File.ReadAllText(Path.Combine(root, "Database", "exam-catalog.sql"));
         command.ExecuteNonQuery();
-        InsertQuestions(command, root);
+        InsertQuestions(command, rows ?? ReadQuestionSeed(root));
         transaction.Commit();
     }
 
-    private static void InsertQuestions(SqliteCommand command, string root)
+    internal static CbtQuestion[] ReadQuestionSeed(string root)
     {
         var path = Path.Combine(root, "Database", "cbt-question-seed.json");
-        var rows = JsonSerializer.Deserialize<CbtQuestion[]>(File.ReadAllText(path), JsonSerializerOptions.Web)
+        return JsonSerializer.Deserialize<CbtQuestion[]>(File.ReadAllText(path), JsonSerializerOptions.Web)
             ?? throw new InvalidDataException("The CBT seed must be a JSON array.");
+    }
+
+    internal static void ValidateQuestionSeed(string root, IReadOnlyList<CbtQuestion> rows)
+    {
+        using var connection = Open(":memory:", SqliteOpenMode.Memory);
+        ApplySeed(connection, root, rows);
+    }
+
+    private static void InsertQuestions(SqliteCommand command, IReadOnlyList<CbtQuestion> rows)
+    {
         command.CommandText = """
             INSERT INTO cbt_question (exam_ref, number, stem, choice1, choice2, choice3, choice4, answer, source_title, source_url, license_url)
             VALUES ($ref, $number, $stem, $c1, $c2, $c3, $c4, $answer, $title, $source, $license)
@@ -121,7 +131,7 @@ public sealed class ExamCatalog
 
     private static bool ValidText(string? value, int limit) => !string.IsNullOrWhiteSpace(value) && value.Length <= limit;
 
-    private static bool PublicHttpsUrl(string? value) => ValidText(value, 2000) &&
+    internal static bool PublicHttpsUrl(string? value) => ValidText(value, 2000) &&
         Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps &&
         uri.HostNameType == UriHostNameType.Dns && !uri.IsLoopback && uri.IsDefaultPort && uri.UserInfo.Length == 0;
 

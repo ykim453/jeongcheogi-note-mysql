@@ -142,7 +142,7 @@ async function openCbtReview(question, fields, isCurrent, dialog) {
   startSession([question.id], "오답 복습", true);
   announce(isGraded(findQuestion(question.id)) ? "앱에서 풀 수 있는 문항을 열었어요." :
     lookup?.unavailable ? "등록된 문제를 확인하지 못했어요. CBT 원문을 열어 복습할 수 있어요." :
-    "CBT 원문을 열어 복습할 수 있어요.");
+    "등록된 문제 본문이 없어요. CBT 원문에서 복습할 수 있어요.");
 }
 
 cbtPasteForm.addEventListener("submit", async event => {
