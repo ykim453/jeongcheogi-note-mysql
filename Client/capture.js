@@ -83,15 +83,3 @@ async function captureFromAddress() {
   }
   return true;
 }
-
-function renderConnection() {
-  content.innerHTML = `<section class="card connection-card">
-    <span class="kicker">기출콕 · 전자문제집 CBT</span><h2 class="question-area">기출 저장 확장프로그램</h2>
-    <p>한 번 설치하면 문제 제목 위에 <strong>오답노트에 저장</strong> 버튼이 자동으로 나타나요.</p>
-    <div class="row question-area"><a class="btn primary" href="/extension.zip" download="jeongcheogi-extension.zip">확장프로그램 다운로드</a></div>
-    <ol class="connection-steps"><li>다운로드한 ZIP의 압축을 풀고 폴더를 보관하세요.</li><li>Edge 주소창에 <strong>edge://extensions</strong>를 입력하세요. Chrome은 <strong>chrome://extensions</strong>입니다.</li><li><strong>개발자 모드</strong>를 켜고 <strong>압축 풀린 파일 로드</strong>에서 manifest.json이 있는 폴더를 선택하세요.</li><li>기출 문제 화면을 새로고침하세요. 이후에는 페이지에 들어갈 때마다 버튼이 자동으로 나타나요.</li></ol>
-    <p class="helper">기출콕은 학습 모드·개별 문제, CBT는 문제와 답 보기에서 정답을 확인한 뒤 저장하세요. 저장할 사이트는 브라우저 확장프로그램 메뉴에서 선택할 수 있어요. 같은 확장프로그램은 하나만 설치하면 됩니다.</p>
-    <p class="small dim question-area">PC Edge·Chrome용 로컬 설치본입니다. 설치 폴더를 지우거나 옮기면 동작하지 않아요.</p>
-    <div class="row question-area"><button type="button" class="btn" data-go="library">기출 자료 열기</button><button type="button" class="btn" data-go="review">저장한 문제 보기</button></div>
-  </section>`;
-}

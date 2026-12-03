@@ -21,7 +21,7 @@ try {
   if (stored?.bank && stored?.records) data = stored;
 } catch { storageIssue = true; }
 
-let view = ["practice", "review", "library", "connect"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "practice";
+let view = ["practice", "review", "library"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "practice";
 let session = null;
 let subjectFilter = "all";
 let reviewFilter = "pending";
@@ -200,7 +200,6 @@ function render() {
     practice:["문제 풀기", "저장한 문제를 풀고 틀린 문제를 과목별로 복습하세요."],
     review:["오답노트", "저장한 문제를 과목별로 찾아 다시 풀어보세요."],
     library:["기출 자료", "2020~2026년 기출·복원문제를 열고, 필요한 문제를 저장해 복습하세요."],
-    connect:["기출 저장 연결", "기출콕과 CBT에서 오답노트로 바로 저장하세요."],
   };
   [$("page-title").textContent, $("page-description").textContent] = pageCopy[view];
   document.querySelectorAll("[data-nav]").forEach((nav) => nav.setAttribute("aria-current", nav.dataset.nav === view ? "page" : "false"));
@@ -209,7 +208,6 @@ function render() {
   if (session?.completed) { renderSummary(); return; }
   if (session) { renderQuestion(); return; }
   if (view === "review") { renderReview(); return; }
-  if (view === "connect") { renderConnection(); return; }
   if (view === "practice") {
     content.innerHTML = '<section class="card empty"><h2>아직 저장한 문제가 없어요</h2><p class="dim">기출 자료에서 문제를 저장하거나 사진·PDF를 가져와 시작하세요.</p><button type="button" class="btn primary" data-go="library">기출 자료 보기</button></section>';
     return;
@@ -356,7 +354,7 @@ function renderLibrary() {
   const filteredExams = exams.filter(exam => yearFilter === "all" || exam.year === Number(yearFilter));
   const cards = filteredExams.map(exam => {
     const answered = examHasAnsweredQuestion(exam,data.bank,data.records);
-    return `<article class="card exam-card${answered ? ' has-answered' : ''}" data-exam-round="${exam.kokRound}" aria-label="${escape(exam.title)}${answered ? ', 풀이 기록 있음' : ''}"><div class="row between"><h3>${escape(exam.title)}</h3><span class="source-badge ${exam.kind === "reconstructed" ? "reconstructed" : ""}">${exam.kind === "reconstructed" ? "복원문제" : "공개 기출"}</span></div><p class="dim small">기출콕${exam.cbtUrl ? " · 전자문제집 CBT" : ""}</p><div class="row"><a class="btn primary" href="${exam.url}" target="_blank" rel="noopener">기출콕에서 풀기</a>${exam.cbtUrl ? `<a class="btn" href="${exam.cbtUrl}" target="_blank" rel="noopener">CBT에서 풀기</a><button type="button" class="btn" data-cbt-round="${escape(exam.id)}" aria-label="${escape(exam.title)} CBT 문항 선택">문항 선택</button>` : ""}</div></article>`;
+    return `<article class="card exam-card${answered ? ' has-answered' : ''}" data-exam-round="${exam.kokRound}" aria-label="${escape(exam.title)}${answered ? ', 풀이 기록 있음' : ''}"><div class="row between"><h3>${escape(exam.title)}</h3><span class="source-badge ${exam.kind === "reconstructed" ? "reconstructed" : ""}">${exam.kind === "reconstructed" ? "복원문제" : "공개 기출"}</span></div><p class="dim small">기출콕${exam.cbtUrl ? " · 전자문제집 CBT" : ""}</p><div class="row"><a class="btn primary" href="${exam.url}" target="_blank" rel="noopener">기출콕에서 풀기</a>${exam.cbtUrl ? `<a class="btn" href="${exam.cbtUrl}" target="_blank" rel="noopener">CBT에서 풀기</a>` : ""}</div></article>`;
   }).join("");
   content.innerHTML = `<section><div class="row between subhead"><h2>2020~2026년 회차별 문제</h2><div class="row"><button type="button" class="btn" id="open-cbt-paste">CBT 문제 추가</button><button type="button" class="btn" id="open-import">문제 파일 가져오기</button></div></div><p class="source-note">2022년 3회부터는 복원문제입니다. 해당 회차에 수록된 문제는 원문 사이트에서 확인하세요.</p>
     <div class="row filters" aria-label="기출 연도">${[["all","전체"],...[2026,2025,2024,2023,2022,2021,2020].map(year=>[String(year),year+'년'])].map(([id,label])=>`<button type="button" class="btn" data-year="${id}" aria-pressed="${yearFilter===id}">${label}</button>`).join("")}</div><p class="small dim strip" role="status">${filteredExams.length}개 회차 · SQLite</p><div class="library" id="exam-catalog">${cards}</div></section>`;
@@ -620,7 +618,7 @@ document.addEventListener("click", (event) => {
 document.querySelector(".brand").addEventListener("click", (event)=>{event.preventDefault(); navigate("practice");});
 window.addEventListener("popstate", () => {
   const next = location.hash.slice(1);
-  navigate(["practice","review","library","connect"].includes(next) ? next : "practice", false);
+  navigate(["practice","review","library"].includes(next) ? next : "practice", false);
 });
 
 window.addEventListener("storage", (event) => {

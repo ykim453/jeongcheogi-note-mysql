@@ -12,8 +12,8 @@
   </ItemGroup>
   <ItemGroup><Compile Remove="tests/**" /><Content Remove="tests/**" /><None Remove="tests/**" /></ItemGroup>
   <ItemGroup>
-    <Content Remove="Client/**;Ai/import-schema.json;extension/**" />
-    <Content Include="Client/**;Ai/import-schema.json;extension/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Remove="Client/**;Ai/import-schema.json" />
+    <Content Include="Client/**;Ai/import-schema.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Remove="appsettings.Local.json" />
     <Content Remove="Database/cbt-crawl-sources*.json" />
     <None Update="Database/exam-catalog.sql" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

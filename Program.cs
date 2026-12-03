@@ -69,7 +69,6 @@ app.Use(async (ctx, next) => {
     }
 });
 app.UseRateLimiter();
-app.MapGet("/extension.zip", () => Results.File(ExtensionPackage.Create(builder.Environment.ContentRootPath), "application/zip", "jeongcheogi-extension.zip"));
 app.MapGet("/", (ClientAssets assets) => Results.Content(assets.Html, "text/html; charset=utf-8"));
 app.MapGet("/app.js", (ClientAssets assets) => Results.Content(assets.Script, "text/javascript; charset=utf-8"));
 app.MapGet("/healthz", () => Results.Text("ok"));

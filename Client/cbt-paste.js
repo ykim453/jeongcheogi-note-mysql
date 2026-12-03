@@ -56,46 +56,10 @@ const cbtPasteDialog = $("cbt-paste-dialog");
 const cbtPasteForm = $("cbt-paste-form");
 const cbtPasteError = $("cbt-paste-error");
 let cbtPasteGeneration = 0;
-const cbtGridDialog = $("cbt-grid-dialog");
-const cbtGridError = $("cbt-grid-error");
-let cbtGridExam = null;
-let cbtGridGeneration = 0;
-let cbtGridBusy = false;
 
 $("close-cbt-paste").addEventListener("click", () => cbtPasteDialog.close());
-$("close-cbt-grid").addEventListener("click", () => cbtGridDialog.close());
 
-document.addEventListener("click", async event => {
-  const pickRound = event.target.closest("[data-cbt-round]");
-  if (pickRound) {
-    cbtGridExam = exams.find(exam => exam.id === pickRound.dataset.cbtRound && exam.ref);
-    if (!cbtGridExam) return;
-    cbtGridGeneration++;
-    cbtGridBusy = false;
-    $("cbt-grid-title").textContent = `${cbtGridExam.title} CBT 문항 선택`;
-    cbtGridError.textContent = "";
-    $("cbt-grid").innerHTML = Array.from({length:100}, (_, index) =>
-      `<button type="button" class="btn" data-cbt-number="${index + 1}">${index + 1}번</button>`).join("");
-    cbtGridDialog.showModal();
-    return;
-  }
-
-  const pickQuestion = event.target.closest("[data-cbt-number]");
-  if (pickQuestion && cbtGridDialog.open && cbtGridExam && !cbtGridBusy) {
-    const generation = cbtGridGeneration;
-    const isCurrent = () => cbtGridDialog.open && generation === cbtGridGeneration;
-    cbtGridBusy = true;
-    cbtGridError.textContent = "문항을 여는 중이에요.";
-    try {
-      await openCbtReview(makeCbtQuestion(cbtGridExam, Number(pickQuestion.dataset.cbtNumber)), {}, isCurrent, cbtGridDialog);
-    } catch (error) {
-      if (isCurrent()) cbtGridError.textContent = error.message;
-    } finally {
-      if (generation === cbtGridGeneration) cbtGridBusy = false;
-    }
-    return;
-  }
-
+document.addEventListener("click", event => {
   if (!event.target.closest("#open-cbt-paste")) return;
   cbtPasteGeneration++;
   cbtPasteForm.reset();
@@ -104,7 +68,7 @@ document.addEventListener("click", async event => {
   cbtPasteDialog.showModal();
 });
 
-async function openCbtReview(question, fields, isCurrent, dialog) {
+async function openCbtReview(question, fields, isCurrent) {
   await Promise.resolve(accountReady);
   if (!isCurrent()) return;
   const key = storageKey;
@@ -134,7 +98,7 @@ async function openCbtReview(question, fields, isCurrent, dialog) {
 
   const saved = navigator.locks ? await navigator.locks.request(key, save) : save();
   if (!saved) return;
-  dialog.close();
+  cbtPasteDialog.close();
   subjectFilter = "all";
   reviewFilter = recordFor(question.id).review;
   view = "review";
@@ -156,7 +120,7 @@ cbtPasteForm.addEventListener("submit", async event => {
   try {
     const question = readCbtProblemLink($("cbt-paste-link").value);
     const fields = readPastedCbtQuestion($("cbt-paste-text").value, $("cbt-paste-answer").value);
-    await openCbtReview(question, fields, isCurrent, cbtPasteDialog);
+    await openCbtReview(question, fields, isCurrent);
   } catch (error) {
     if (isCurrent()) cbtPasteError.textContent = error.message;
   } finally {
