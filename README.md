@@ -6,6 +6,8 @@ VS Code에서 편집하는 ASP.NET Core (.NET 10) 프로젝트입니다. 로그�
 
 공유주소: https://jeongcheogi-note-mysql.onrender.com/
 
+- [예시 문제로 시연하기](https://jeongcheogi-note-mysql.onrender.com/#demo): 직접 만든 5문제로 채점 결과와 오답 재풀이를 체험합니다. 시연 결과는 학습 기록에 저장하지 않습니다.
+- 친구에게는 하단의 `앱 주소 복사`와 문제 화면의 `원문 링크 복사`로 링크를 공유합니다. 문항·메모·학습 기록은 각자 브라우저에 저장됩니다.
 - 문제, 메모, 복습 달력: 현재 브라우저 localStorage
 - 가져온 사진·PDF 원본: 현재 브라우저 IndexedDB
 - 다른 기기/브라우저/주소 사이 자동 동기화 없음

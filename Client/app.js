@@ -40,6 +40,7 @@ const drafts = new Map();
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[character]));
 const isGraded = (question) => question?.options?.length === 4 && Number.isInteger(question.answer);
 const findQuestion = (id) => Object.hasOwn(data.bank, id) ? data.bank[id] : examples.find((q) => q.id === id);
+const sessionQuestion = (id) => session?.demo ? examples.find(q => q.id === id) : findQuestion(id);
 const examLink = (id) => {
   const exam = exams.find((exam)=>exam.id === id || `gichulkok-${exam.kokRound}` === id);
   return id?.startsWith("gichulkok-") ? exam?.url : exam?.cbtUrl || exam?.url;
@@ -181,11 +182,18 @@ window.addEventListener("focus",refreshStudyDay);
 window.addEventListener("pageshow",refreshStudyDay);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden) refreshStudyDay();});
 
-function startSession(ids, label, review = false, index = 0) {
+function startSession(ids, label, review = false, index = 0, demo = false) {
   if (!ids.length) return;
-  session = {ids, label, review, index, selected:null, result:null, correct:0, completed:false};
+  session = {ids, label, review, index, selected:null, result:null, correct:0, completed:false, demo, missed:[]};
   render();
   $("question-heading")?.focus();
+}
+
+function startDemo(ids = examples.map(question => question.id), review = false) {
+  view = "practice";
+  roundReviewExam = null;
+  if (location.hash !== "#demo") history.pushState(null, "", "#demo");
+  startSession(ids, review ? "예시 오답 복습" : "예시 문제", review, 0, true);
 }
 
 function navigate(next, updateHistory = true, round = null) {
@@ -207,6 +215,10 @@ function navigate(next, updateHistory = true, round = null) {
 
 function navigateFromAddress() {
   const hash = location.hash.slice(1);
+  if (hash === "demo") {
+    startDemo();
+    return;
+  }
   if (hash.startsWith("review/")) {
     navigate("review", false, exams.find(exam => exam.id === hash.slice(7)));
     return;
@@ -232,7 +244,8 @@ function render() {
     return;
   }
   if (view === "practice") {
-    content.innerHTML = '<section class="card empty"><h2>아직 저장한 문제가 없어요</h2><p class="dim">기출 자료에서 문제를 저장하거나 사진·PDF를 가져와 시작하세요.</p><button type="button" class="btn primary" data-go="library">기출 자료 보기</button></section>';
+    content.innerHTML = `<section class="card empty"><h2>문제 풀기 시작하기</h2><p class="dim">예시 ${examples.length}문제로 채점과 오답 복습을 체험해 보세요.</p>
+    <button type="button" class="btn primary" data-demo="start">예시 문제 풀기</button><button type="button" class="btn" data-go="library">기출 자료 보기</button></section>`;
     return;
   }
   renderLibrary();
@@ -240,6 +253,14 @@ function render() {
 
 function renderSummary() {
   const count = session.ids.length;
+  if (session.demo) {
+    content.innerHTML = `<section class="card empty demo-workspace"><h2 id="demo-summary" tabindex="-1">${session.review ? "예시 복습 완료" : "예시 풀이 완료"}</h2>
+    <p class="dim">${count}문제 중 ${session.correct}문제를 맞혔어요.</p>
+    ${session.missed.length ? '<button type="button" class="btn primary" data-demo="retry">틀린 예시 다시 풀기</button>' : ""}
+    <button type="button" class="btn" data-demo="start">예시 처음부터 풀기</button>
+    <button type="button" class="btn" data-go="library">기출 자료 보기</button></section>`;
+    return;
+  }
   const gradingCount = session.ids.map(findQuestion).filter(isGraded).length;
   content.innerHTML = `<section class="card empty"><h2>${session.review ? "복습 완료" : "풀이 완료"}</h2>
   <p class="dim">${gradingCount ? `${gradingCount}문제 중 ${session.correct}문제를 맞혔어요.` : `${count}문제의 복습을 마쳤어요.`}</p>
@@ -248,8 +269,9 @@ function renderSummary() {
 }
 
 function renderQuestion() {
-  const question = findQuestion(session.ids[session.index]);
+  const question = sessionQuestion(session.ids[session.index]);
   const record = recordFor(question.id);
+  const demo = session.demo;
   const hasGrade = isGraded(question);
   const graded = session.result !== null;
   const source = safeSourceUrl(question.sourceUrl) || examLink(question.exam);
@@ -260,13 +282,13 @@ function renderQuestion() {
     const stateLabel = state === "good" ? "정답" : state === "bad" ? "오답" : "";
     return `<button type="button" class="choice ${state}" data-choice="${value}" aria-pressed="${session.selected === value}" ${graded ? "disabled" : ""}><span class="choice-num">${value}</span><span>${escape(choice)}${questionImages(question.optionImages?.[i], `${value}번 보기 그림`,question.optionImageAlts?.[i])}${stateLabel ? `<span class="sr"> ${stateLabel}</span>` : ""}</span></button>`;
   }).join("") ?? "";
-  const feedback = graded ? `<div class="feedback ${session.result === "correct" ? "correct" : "wrong"}" role="status"><strong>${session.result === "correct" ? "정답이에요." : `틀렸어요. 정답은 ${question.answer}번이에요.${storageIssue ? "" : " 오답노트에 저장했어요."}`}</strong>${question.explanation ? `\n${escape(question.explanation)}` : ""}</div>` : "";
-  content.innerHTML = `<div class="workspace">
+  const feedback = graded ? `<div class="feedback ${session.result === "correct" ? "correct" : "wrong"}" role="status"><strong>${session.result === "correct" ? "정답이에요." : `틀렸어요. 정답은 ${question.answer}번이에요.${demo || storageIssue ? "" : " 오답노트에 저장했어요."}`}</strong>${question.explanation ? `\n${escape(question.explanation)}` : ""}</div>` : "";
+  content.innerHTML = `<div class="${demo ? "demo-workspace" : "workspace"}">
     <section class="card question" aria-labelledby="question-heading">
       <div class="question-body">
       <div class="row between"><span class="kicker">${escape(session.label)}</span><span class="dim small"><strong>${session.index+1}</strong> / ${session.ids.length} 문제</span></div>
       <div class="progress" role="progressbar" aria-label="풀이 진행" aria-valuemin="0" aria-valuemax="${session.ids.length}" aria-valuenow="${session.index+1}"><i style="width:${(session.index+1)/session.ids.length*100}%"></i></div>
-      <div class="row between"><p class="dim small">${escape(subjects[question.subject])} · ${question.number}번</p>${session.review ? `<button type="button" class="btn ghost" data-go="review">목록으로</button>` : ""}</div>
+      <div class="row between"><p class="dim small">${escape(subjects[question.subject])} · ${question.number}번</p>${demo ? '<p class="dim small">예시 풀이는 저장되지 않아요.</p>' : session.review ? '<button type="button" class="btn ghost" data-go="review">목록으로</button>' : ""}</div>
       <h2 class="qtext" tabindex="-1" id="question-heading">${escape(title)}</h2>
       ${question.documentId ? `<div class="row strip"><button type="button" class="btn" id="view-upload">첨부 원본 보기</button>${question.needsVisual ? '<span class="source-note">그림·도표는 원본과 함께 확인하세요.</span>' : ""}</div>` : ""}
       ${question.kind === "reconstructed" ? '<p class="source-note">복원문제 · 실제 시험의 표현이나 선택지와 다를 수 있어요.</p>' : ""}
@@ -276,11 +298,11 @@ function renderQuestion() {
       ${feedback}
       </div>
       <div class="row between actions">
-        <div class="row">${source ? `<a class="btn" href="${source}" target="_blank" rel="noopener">기출 원문 열기</a>` : ""}${!record.removedAt && (data.bank[question.id] || data.records[question.id]) ? `<button type="button" class="btn danger" data-delete="${escape(question.id)}">문제 삭제</button>` : ""}</div>
-        <div class="row">${hasGrade ? (graded ? `<button type="button" class="btn primary" id="next-question">${session.index+1 === session.ids.length ? (session.review ? "목록으로 돌아가기" : "결과 보기") : "다음 문제"}</button>` : `<button type="button" class="btn primary" id="check-answer" ${session.selected === null ? "disabled" : ""}>정답 확인</button>`) : `<button type="button" class="btn" id="keep-pending">아직 어려워요</button><button type="button" class="btn primary" id="mark-reviewed">다시 풀었어요</button>`}</div>
+        <div class="row">${source ? `<a class="btn" href="${source}" target="_blank" rel="noopener">기출 원문 열기</a>${sourceShareButton(source)}` : ""}${!demo && !record.removedAt && (data.bank[question.id] || data.records[question.id]) ? `<button type="button" class="btn danger" data-delete="${escape(question.id)}">문제 삭제</button>` : ""}</div>
+        <div class="row">${hasGrade ? (graded ? `<button type="button" class="btn primary" id="next-question">${session.index+1 === session.ids.length ? (session.review && !demo ? "목록으로 돌아가기" : "결과 보기") : "다음 문제"}</button>` : `<button type="button" class="btn primary" id="check-answer" ${session.selected === null ? "disabled" : ""}>정답 확인</button>`) : `<button type="button" class="btn" id="keep-pending">아직 어려워요</button><button type="button" class="btn primary" id="mark-reviewed">다시 풀었어요</button>`}</div>
       </div>
     </section>
-    <aside class="stack study-tools" aria-label="학습 도구" id="study-tools">
+    ${demo ? "" : `<aside class="stack study-tools" aria-label="학습 도구" id="study-tools">
       <section class="card" aria-labelledby="ai-title" id="ai-panel">
         <div class="title-row"><span class="icon" aria-hidden="true">✦</span><h3 id="ai-title">AI 튜터</h3><button type="button" class="btn ghost tutor-toggle" id="toggle-tutor" aria-label="AI 튜터 확대" title="AI 튜터 확대" aria-expanded="false" aria-controls="ai-panel"><svg class="tutor-expand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg><svg class="tutor-collapse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h5V3m8 0v5h5M8 21v-5H3m18 0h-5v5"/></svg></button></div>
         <p class="dim small">${question.stem ? (question.options ? "질문을 보내면 문제와 선택지가 함께 전달돼요." : "문제 본문이 함께 전달돼요. 선택지가 필요하면 질문에 붙여 넣어 주세요.") : "원문 내용을 질문에 같이 붙여 넣어 주세요."}</p>
@@ -295,8 +317,9 @@ function renderQuestion() {
         <label class="sr" for="memo-input">문제에 대한 메모</label><textarea class="input question-area" id="memo-input" rows="3" maxlength="4000" placeholder="왜 헷갈렸는지, 다음에 떠올릴 힌트를 적어보세요.">${escape(drafts.get(question.id) ?? record.memo)}</textarea>
         <div class="row between question-area memo-actions"><button type="button" class="btn" id="save-memo">메모 저장</button><span class="status" id="memo-status" role="status"></span></div>
       </section>
-    </aside>
+    </aside>`}
   </div>`;
+  if (demo) return;
   $("memo-input").addEventListener("input", (event) => {
     drafts.set(question.id, event.target.value);
     $("memo-status").textContent = "저장 전";
@@ -403,7 +426,7 @@ function renderLibrary() {
     const answered = examHasAnsweredQuestion(exam,data.bank,data.records);
     return `<article class="card exam-card${answered ? ' has-answered' : ''}" data-exam-round="${exam.kokRound}" aria-label="${escape(exam.title)}${answered ? ', 풀이 기록 있음' : ''}"><div class="row between"><h3>${escape(exam.title)}</h3><span class="source-badge ${exam.kind === "reconstructed" ? "reconstructed" : ""}">${exam.kind === "reconstructed" ? "복원문제" : "공개 기출"}</span></div><p class="dim small">기출콕${exam.cbtUrl ? " · 전자문제집 CBT" : ""}</p><div class="row"><a class="btn" href="${exam.url}" target="_blank" rel="noopener">기출콕에서 풀기</a>${exam.cbtUrl ? `<a class="btn" href="${exam.cbtUrl}" target="_blank" rel="noopener">CBT에서 풀기</a>` : ""}<button type="button" class="btn primary" data-round-review="${escape(exam.id)}" aria-label="${escape(exam.title)} 복습하기">복습하기</button></div></article>`;
   }).join("");
-  content.innerHTML = `<section><div class="row between subhead"><h2>2020~2026년 회차별 문제</h2><div class="row"><button type="button" class="btn" id="open-cbt-paste">CBT 문제 추가</button><button type="button" class="btn" id="open-import">문제 파일 가져오기</button></div></div><p class="source-note">2022년 3회부터는 복원문제입니다. 해당 회차에 수록된 문제는 원문 사이트에서 확인하세요.</p>
+  content.innerHTML = `<section><div class="row between subhead"><h2>2020~2026년 회차별 문제</h2><div class="row"><button type="button" class="btn" data-demo="start">예시 문제 풀기</button><button type="button" class="btn" id="open-cbt-paste">CBT 문제 추가</button><button type="button" class="btn" id="open-import">문제 파일 가져오기</button></div></div><p class="source-note">2022년 3회부터는 복원문제입니다. 해당 회차에 수록된 문제는 원문 사이트에서 확인하세요.</p>
     <div class="row filters" aria-label="기출 연도">${[["all","전체"],...[2026,2025,2024,2023,2022,2021,2020].map(year=>[String(year),year+'년'])].map(([id,label])=>`<button type="button" class="btn" data-year="${id}" aria-pressed="${yearFilter===id}">${label}</button>`).join("")}</div><p class="small dim strip" role="status">${filteredExams.length}개 회차 · SQLite</p><div class="library" id="exam-catalog">${cards}</div></section>`;
   content.querySelectorAll("[data-year]").forEach(button=>button.addEventListener("click",()=>{
     yearFilter=button.dataset.year;renderLibrary();content.querySelector('[data-year="'+yearFilter+'"]').focus({preventScroll:true});
@@ -413,9 +436,10 @@ function renderLibrary() {
 
 function nextQuestion() {
   let next = session.index + 1;
-  while (next < session.ids.length && (!findQuestion(session.ids[next]) || recordFor(session.ids[next]).removedAt)) next++;
+  while (next < session.ids.length && (!sessionQuestion(session.ids[next]) ||
+    (!session.demo && recordFor(session.ids[next]).removedAt))) next++;
   if (next >= session.ids.length) {
-    if (session.review) {
+    if (session.review && !session.demo) {
       navigate("review");
       content.querySelector(`[data-review-filter="${reviewFilter}"]`)?.focus();
       announce("선택한 목록의 마지막 문제까지 확인했어요.");
@@ -425,7 +449,7 @@ function nextQuestion() {
   }
   else { session.index = next; session.selected = null; session.result = null; }
   render();
-  ($("question-heading") ?? content.querySelector("button"))?.focus();
+  ($("question-heading") ?? $("demo-summary") ?? content.querySelector("button"))?.focus();
 }
 
 // Keep the data recoverable, but show undo only for this tab's latest deletion.
@@ -499,10 +523,14 @@ function undoDeleteQuestion() {
 
 function checkAnswer(question) {
   const correct = session.selected === question.answer;
-  const record = recordFor(question.id);
   if (correct) session.correct++;
   session.result = correct ? "correct" : "wrong";
-  updateRecord(question.id, {answered:true, review:correct ? (record.review ? "done" : undefined) : "pending"}, {answered:true,reviewed:record.review === "pending" || record.review === "done",correct});
+  if (session.demo) {
+    if (!correct) session.missed.push(question.id);
+  } else {
+    const record = recordFor(question.id);
+    updateRecord(question.id, {answered:true, review:correct ? (record.review ? "done" : undefined) : "pending"}, {answered:true,reviewed:record.review === "pending" || record.review === "done",correct});
+  }
   render();
   $("next-question").focus();
 }
@@ -621,6 +649,8 @@ document.addEventListener("click", (event) => {
   const control = event.target.closest("button");
   if (!control) return;
   const fields = control.dataset;
+  if (fields.demo === "start") { startDemo(); return; }
+  if (fields.demo === "retry" && session?.demo && session.missed.length) { startDemo(session.missed, true); return; }
   if (fields.delete) {openDeleteQuestion(fields.delete);return;}
   if (control.id === "undo-delete") {undoDeleteQuestion();return;}
   if (fields.nav || fields.go) { navigate(fields.nav || fields.go); return; }
@@ -649,7 +679,7 @@ document.addEventListener("click", (event) => {
     return;
   }
   if (control.id === "open-import") { openImportDialog(); return; }
-  const question = session && findQuestion(session.ids[session.index]);
+  const question = session && sessionQuestion(session.ids[session.index]);
   if (!question) return;
   if (fields.choice !== undefined && !session.result) {
     session.selected = Number(fields.choice);
@@ -678,7 +708,7 @@ window.addEventListener("storage", (event) => {
   if (event.key !== storageKey) return;
   refreshStoredData();
   updateMetrics();
-  if (session && (!findQuestion(session.ids[session.index]) || recordFor(session.ids[session.index]).removedAt)) navigate("review");
+  if (session && !session.demo && (!findQuestion(session.ids[session.index]) || recordFor(session.ids[session.index]).removedAt)) navigate("review");
   else if (!session) render();
   else renderDeleteNotice();
 });
