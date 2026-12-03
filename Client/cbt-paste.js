@@ -80,7 +80,7 @@ document.addEventListener("click", event => {
   cbtPasteDialog.showModal();
 });
 
-async function openCbtReview(question, fields, isCurrent, signal) {
+async function openCbtReview(question, fields, {isCurrent, signal, status, close}) {
   await Promise.resolve(accountReady);
   if (!isCurrent()) return;
   const key = storageKey;
@@ -88,7 +88,7 @@ async function openCbtReview(question, fields, isCurrent, signal) {
   let lookup = null;
   if (!fields.stem && !isGraded(findQuestion(question.id))) {
     const examRef = exams.find(exam => exam.id === question.exam)?.ref;
-    cbtPasteStatus.textContent = "문제 출처를 확인하는 중이에요.";
+    status.textContent = "문제 출처를 확인하는 중이에요.";
     lookup = await readCbtCatalogQuestion(examRef, question.number, signal);
     if (!isCurrent() || key !== storageKey) return;
   }
@@ -110,12 +110,12 @@ async function openCbtReview(question, fields, isCurrent, signal) {
   };
 
   const saved = navigator.locks ? await navigator.locks.request(key, save) : save();
-  if (!saved) return;
-  cbtPasteDialog.close();
+  if (!saved || !isCurrent()) return;
+  close?.();
   subjectFilter = "all";
   reviewFilter = recordFor(question.id).review;
   view = "review";
-  if (location.hash !== "#review") history.pushState(null, "", "#review");
+  if (!roundReviewExam && location.hash !== "#review") history.pushState(null, "", "#review");
   startSession([question.id], "오답 복습", true);
   announce(isGraded(findQuestion(question.id)) ? "앱에서 풀 수 있는 문항을 열었어요." :
     lookup?.unavailable ? "지금 본문을 불러오지 못했어요. CBT 원문을 열어 복습할 수 있어요." :
@@ -133,10 +133,33 @@ cbtPasteForm.addEventListener("submit", async event => {
   try {
     const question = readCbtProblemLink($("cbt-paste-link").value);
     const fields = readPastedCbtQuestion($("cbt-paste-text").value, $("cbt-paste-answer").value);
-    await openCbtReview(question, fields, isCurrent, request.signal);
+    await openCbtReview(question, fields, {
+      isCurrent, signal: request.signal, status: cbtPasteStatus, close: () => cbtPasteDialog.close()
+    });
   } catch (error) {
     if (isCurrent()) cbtPasteError.textContent = error.message;
   } finally {
     if (request === cbtPasteRequest) resetCbtPasteRequest();
+  }
+});
+
+content.addEventListener("submit", async event => {
+  const form = event.target;
+  if (form.id !== "round-review-form") return;
+  event.preventDefault();
+  const exam = roundReviewExam;
+  const button = form.querySelector("button[type=submit]");
+  const status = form.querySelector("[data-round-status]");
+  const number = form.elements.number.valueAsNumber;
+  if (!exam?.ref || button.disabled || !Number.isInteger(number) || number < 1 || number > 100) return;
+  const isCurrent = () => form.isConnected && roundReviewExam === exam;
+  button.disabled = true;
+  status.textContent = "";
+  try {
+    await openCbtReview(makeCbtQuestion(exam, number), {}, {isCurrent, status});
+  } catch (error) {
+    if (isCurrent()) status.textContent = error.message;
+  } finally {
+    if (isCurrent()) button.disabled = false;
   }
 });

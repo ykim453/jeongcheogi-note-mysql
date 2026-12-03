@@ -21,8 +21,9 @@ try {
   if (stored?.bank && stored?.records) data = stored;
 } catch { storageIssue = true; }
 
-let view = ["practice", "review", "library"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "practice";
+let view = "practice";
 let session = null;
+let roundReviewExam = null;
 let subjectFilter = "all";
 let reviewFilter = "pending";
 let yearFilter = "all";
@@ -187,12 +188,30 @@ function startSession(ids, label, review = false, index = 0) {
   $("question-heading")?.focus();
 }
 
-function navigate(next, updateHistory = true) {
+function navigate(next, updateHistory = true, round = null) {
   view = next;
+  roundReviewExam = round;
   const ids = Object.values(data.bank).filter(q=>isGraded(q) && !recordFor(q.id).removedAt).map(q=>q.id);
   session = next === "practice" && ids.length ? {ids, label:"저장한 문제", review:false, index:0, selected:null, result:null, correct:0, completed:false} : null;
-  if (updateHistory && location.hash !== `#${next}`) history.pushState(null,"",`#${next}`);
+  const hash = round ? `#review/${round.id}` : `#${next}`;
+  if (updateHistory && location.hash !== hash) history.pushState(null,"",hash);
+  if (round) {
+    const saved = savedRoundQuestions(round);
+    if (saved.length) {
+      startSession(saved, `${round.title} 복습`, true);
+      return;
+    }
+  }
   render();
+}
+
+function navigateFromAddress() {
+  const hash = location.hash.slice(1);
+  if (hash.startsWith("review/")) {
+    navigate("review", false, exams.find(exam => exam.id === hash.slice(7)));
+    return;
+  }
+  navigate(["practice", "review", "library"].includes(hash) ? hash : "practice", false);
 }
 
 function render() {
@@ -207,7 +226,11 @@ function render() {
   renderDeleteNotice();
   if (session?.completed) { renderSummary(); return; }
   if (session) { renderQuestion(); return; }
-  if (view === "review") { renderReview(); return; }
+  if (view === "review") {
+    if (roundReviewExam) renderRoundReview(roundReviewExam);
+    else renderReview();
+    return;
+  }
   if (view === "practice") {
     content.innerHTML = '<section class="card empty"><h2>아직 저장한 문제가 없어요</h2><p class="dim">기출 자료에서 문제를 저장하거나 사진·PDF를 가져와 시작하세요.</p><button type="button" class="btn primary" data-go="library">기출 자료 보기</button></section>';
     return;
@@ -346,15 +369,39 @@ function renderReview() {
     ${filtered.length ? `<div class="collection">${cards}</div>` : `<section class="card empty"><h2>표시할 문제가 없어요</h2><p class="dim">기출 자료에서 문제를 저장하면 여기에 표시됩니다.</p><button class="btn" type="button" data-go="library">기출 자료 보기</button></section>`}</section>`;
 }
 
+function isFromRound(question, exam) {
+  return question.exam === exam.id || question.exam === `gichulkok-${exam.kokRound}`;
+}
+
+function savedRoundQuestions(exam) {
+  return Object.values(data.bank).filter(question => {
+    const record = recordFor(question.id);
+    return isFromRound(question, exam) && !record.removedAt && ["pending", "done"].includes(record.review);
+  }).sort((a,b) => a.number - b.number).map(question => question.id);
+}
+
+function renderRoundReview(exam) {
+  const body = exam.ref ? `<form id="round-review-form" class="question-area">
+    <label for="round-review-number">CBT 문제 번호</label>
+    <div class="row"><input class="input" id="round-review-number" name="number" type="number" min="1" max="100" value="1" required>
+    <button type="submit" class="btn primary">복습 열기</button></div>
+    <p data-round-status class="status" role="status"></p>
+    </form>` : `<a class="btn" href="${escape(exam.url)}" target="_blank" rel="noopener">기출콕 원문 열기</a>`;
+  content.innerHTML = `<section class="card"><div class="row between"><h2 tabindex="-1" id="round-review-title">${escape(exam.title)} 복습</h2>
+    <button type="button" class="btn ghost" data-go="library">기출 자료로</button></div>
+    <p class="dim question-area">이 회차에서 저장한 문제가 아직 없어요.</p>
+    ${body}</section>`;
+}
+
 function examHasAnsweredQuestion(exam, bank, records) {
-  return Object.values(bank || {}).some(q => (q.exam === exam.id || q.exam === 'gichulkok-' + exam.kokRound) && records?.[q.id]?.answered === true && !records[q.id].removedAt);
+  return Object.values(bank || {}).some(q => isFromRound(q, exam) && records?.[q.id]?.answered === true && !records[q.id].removedAt);
 }
 
 function renderLibrary() {
   const filteredExams = exams.filter(exam => yearFilter === "all" || exam.year === Number(yearFilter));
   const cards = filteredExams.map(exam => {
     const answered = examHasAnsweredQuestion(exam,data.bank,data.records);
-    return `<article class="card exam-card${answered ? ' has-answered' : ''}" data-exam-round="${exam.kokRound}" aria-label="${escape(exam.title)}${answered ? ', 풀이 기록 있음' : ''}"><div class="row between"><h3>${escape(exam.title)}</h3><span class="source-badge ${exam.kind === "reconstructed" ? "reconstructed" : ""}">${exam.kind === "reconstructed" ? "복원문제" : "공개 기출"}</span></div><p class="dim small">기출콕${exam.cbtUrl ? " · 전자문제집 CBT" : ""}</p><div class="row"><a class="btn primary" href="${exam.url}" target="_blank" rel="noopener">기출콕에서 풀기</a>${exam.cbtUrl ? `<a class="btn" href="${exam.cbtUrl}" target="_blank" rel="noopener">CBT에서 풀기</a>` : ""}</div></article>`;
+    return `<article class="card exam-card${answered ? ' has-answered' : ''}" data-exam-round="${exam.kokRound}" aria-label="${escape(exam.title)}${answered ? ', 풀이 기록 있음' : ''}"><div class="row between"><h3>${escape(exam.title)}</h3><span class="source-badge ${exam.kind === "reconstructed" ? "reconstructed" : ""}">${exam.kind === "reconstructed" ? "복원문제" : "공개 기출"}</span></div><p class="dim small">기출콕${exam.cbtUrl ? " · 전자문제집 CBT" : ""}</p><div class="row"><a class="btn" href="${exam.url}" target="_blank" rel="noopener">기출콕에서 풀기</a>${exam.cbtUrl ? `<a class="btn" href="${exam.cbtUrl}" target="_blank" rel="noopener">CBT에서 풀기</a>` : ""}<button type="button" class="btn primary" data-round-review="${escape(exam.id)}" aria-label="${escape(exam.title)} 복습하기">복습하기</button></div></article>`;
   }).join("");
   content.innerHTML = `<section><div class="row between subhead"><h2>2020~2026년 회차별 문제</h2><div class="row"><button type="button" class="btn" id="open-cbt-paste">CBT 문제 추가</button><button type="button" class="btn" id="open-import">문제 파일 가져오기</button></div></div><p class="source-note">2022년 3회부터는 복원문제입니다. 해당 회차에 수록된 문제는 원문 사이트에서 확인하세요.</p>
     <div class="row filters" aria-label="기출 연도">${[["all","전체"],...[2026,2025,2024,2023,2022,2021,2020].map(year=>[String(year),year+'년'])].map(([id,label])=>`<button type="button" class="btn" data-year="${id}" aria-pressed="${yearFilter===id}">${label}</button>`).join("")}</div><p class="small dim strip" role="status">${filteredExams.length}개 회차 · SQLite</p><div class="library" id="exam-catalog">${cards}</div></section>`;
@@ -577,6 +624,15 @@ document.addEventListener("click", (event) => {
   if (fields.delete) {openDeleteQuestion(fields.delete);return;}
   if (control.id === "undo-delete") {undoDeleteQuestion();return;}
   if (fields.nav || fields.go) { navigate(fields.nav || fields.go); return; }
+  if (fields.roundReview) {
+    const exam = exams.find(exam => exam.id === fields.roundReview);
+    if (exam) {
+      refreshStoredData();
+      navigate("review", true, exam);
+      $("round-review-title")?.focus();
+    }
+    return;
+  }
   if (fields.record !== undefined) { openRecord(fields.record); return; }
   if (fields.subject !== undefined || fields.reviewFilter !== undefined) {
     const key = fields.subject !== undefined ? "subject" : "reviewFilter";
@@ -616,10 +672,7 @@ document.addEventListener("click", (event) => {
 });
 
 document.querySelector(".brand").addEventListener("click", (event)=>{event.preventDefault(); navigate("practice");});
-window.addEventListener("popstate", () => {
-  const next = location.hash.slice(1);
-  navigate(["practice","review","library"].includes(next) ? next : "practice", false);
-});
+window.addEventListener("popstate", navigateFromAddress);
 
 window.addEventListener("storage", (event) => {
   if (event.key !== storageKey) return;
@@ -633,6 +686,6 @@ window.addEventListener("hashchange", () => {
   if (location.hash.startsWith("#capture=")) Promise.resolve(accountReady).then(()=>captureFromAddress());
 });
 
-navigate(view, false);
+navigateFromAddress();
 refreshStudyDay();
 fetch("/api/tutor", {signal:AbortSignal.timeout(8000)}).then((response)=>response.ok ? response.json() : null).then((status)=>{aiAvailable = status?.enabled === true; aiProvider = status?.provider === "openai" ? "openai" : "gemini";}).catch(()=>{aiAvailable = false;}).finally(()=>updateChat(session?.ids[session.index]));
