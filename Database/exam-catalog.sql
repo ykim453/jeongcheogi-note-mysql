@@ -1,3 +1,12 @@
+CREATE TABLE original_question (
+    id TEXT PRIMARY KEY,
+    exam TEXT NOT NULL,
+    subject INTEGER NOT NULL CHECK (subject BETWEEN 0 AND 4),
+    number INTEGER NOT NULL CHECK (number BETWEEN 1 AND 100),
+    content_json TEXT NOT NULL,
+    UNIQUE (exam, number)
+) STRICT;
+
 CREATE TABLE exam_round (
     year INTEGER NOT NULL CHECK (year >= 2020),
     round INTEGER NOT NULL CHECK (round BETWEEN 1 AND 4),

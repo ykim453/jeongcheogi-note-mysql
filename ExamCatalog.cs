@@ -6,6 +6,7 @@ public sealed class ExamCatalog
     private const string DatabaseName = "exam-catalog.sqlite3";
     private readonly IReadOnlyDictionary<(int ExamRef, int Number), CbtQuestion> _questions;
     public IReadOnlyList<ExamRound> Rounds { get; }
+    public IReadOnlyList<PracticeQuestion> PracticeQuestions { get; }
     public bool PackagedDatabase { get; }
     public int QuestionCount => _questions.Count;
 
@@ -43,6 +44,7 @@ public sealed class ExamCatalog
         Rounds = rounds.AsReadOnly();
         reader.Close();
         _questions = ReadQuestions(connection);
+        PracticeQuestions = OriginalPractice.Read(connection);
     }
 
     public static void CreatePackagedDatabase(string root)
@@ -91,6 +93,7 @@ public sealed class ExamCatalog
         command.CommandText = File.ReadAllText(Path.Combine(root, "Database", "exam-catalog.sql"));
         command.ExecuteNonQuery();
         InsertQuestions(command, rows ?? ReadQuestionSeed(root));
+        OriginalPractice.InsertSeed(command, root);
         transaction.Commit();
     }
 

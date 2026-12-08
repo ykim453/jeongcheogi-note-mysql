@@ -39,7 +39,7 @@ const drafts = new Map();
 
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[character]));
 const isGraded = (question) => question?.options?.length === 4 && Number.isInteger(question.answer);
-const findQuestion = (id) => Object.hasOwn(data.bank, id) ? data.bank[id] : examples.find((q) => q.id === id);
+const findQuestion = (id) => originalQuestionCache.get(id) || (Object.hasOwn(data.bank, id) ? data.bank[id] : examples.find((q) => q.id === id));
 const sessionQuestion = (id) => session?.demo ? examples.find(q => q.id === id) : findQuestion(id);
 const examLink = (id) => {
   const exam = exams.find((exam)=>exam.id === id || `gichulkok-${exam.kokRound}` === id);
@@ -69,6 +69,7 @@ function persist(notify = true) {
 
 function updateRecord(id, change, activity = null) {
   refreshStoredData();
+  if (originalQuestionCache.has(id)) data.bank[id] = originalQuestionCache.get(id);
   const now = Date.now();
   data.records[id] = {...recordFor(id), removedAt:null, ...change, updatedAt:now};
   if (activity) data.studyHistory = recordStudyActivity(data.studyHistory, findQuestion(id), activity, now);
@@ -190,6 +191,7 @@ function startSession(ids, label, review = false, index = 0, demo = false) {
 }
 
 function startDemo(ids = examples.map(question => question.id), review = false) {
+  ++practiceRequest;
   view = "practice";
   roundReviewExam = null;
   if (location.hash !== "#demo") history.pushState(null, "", "#demo");
@@ -197,10 +199,10 @@ function startDemo(ids = examples.map(question => question.id), review = false) 
 }
 
 function navigate(next, updateHistory = true, round = null) {
+  ++practiceRequest;
   view = next;
   roundReviewExam = round;
-  const ids = Object.values(data.bank).filter(q=>isGraded(q) && !recordFor(q.id).removedAt).map(q=>q.id);
-  session = next === "practice" && ids.length ? {ids, label:"저장한 문제", review:false, index:0, selected:null, result:null, correct:0, completed:false} : null;
+  session = null;
   const hash = round ? `#review/${round.id}` : `#${next}`;
   if (updateHistory && location.hash !== hash) history.pushState(null,"",hash);
   if (round) {
@@ -215,6 +217,8 @@ function navigate(next, updateHistory = true, round = null) {
 
 function navigateFromAddress() {
   const hash = location.hash.slice(1);
+  const practiceRoute = /^practice\/(\d{4}-\d{2})\/(all|[0-4])$/.exec(hash);
+  if (practiceRoute) { startOriginalRound(practiceRoute[1], practiceRoute[2], false); return; }
   if (hash === "demo") {
     startDemo();
     return;
@@ -228,9 +232,9 @@ function navigateFromAddress() {
 
 function render() {
   const pageCopy = {
-    practice:["문제 풀기", "저장한 문제를 풀고 틀린 문제를 과목별로 복습하세요."],
+    practice:["문제 풀기", "자체 제작 모의고사를 풀고, 틀린 문제를 과목별로 복습하세요."],
     review:["오답노트", "저장한 문제를 과목별로 찾아 다시 풀어보세요."],
-    library:["기출 자료", "2020~2026년 기출·복원문제를 열고, 필요한 문제를 저장해 복습하세요."],
+    library:["학습 자료", "2020~2026년 회차별 자체 제작 모의고사와 기출 원문 링크를 확인하세요."],
   };
   [$("page-title").textContent, $("page-description").textContent] = pageCopy[view];
   document.querySelectorAll("[data-nav]").forEach((nav) => nav.setAttribute("aria-current", nav.dataset.nav === view ? "page" : "false"));
@@ -244,8 +248,7 @@ function render() {
     return;
   }
   if (view === "practice") {
-    content.innerHTML = `<section class="card empty"><h2>문제 풀기 시작하기</h2><p class="dim">예시 ${examples.length}문제로 채점과 오답 복습을 체험해 보세요.</p>
-    <button type="button" class="btn primary" data-demo="start">예시 문제 풀기</button><button type="button" class="btn" data-go="library">기출 자료 보기</button></section>`;
+    renderOriginalLibrary();
     return;
   }
   renderLibrary();
@@ -265,13 +268,14 @@ function renderSummary() {
   content.innerHTML = `<section class="card empty"><h2>${session.review ? "복습 완료" : "풀이 완료"}</h2>
   <p class="dim">${gradingCount ? `${gradingCount}문제 중 ${session.correct}문제를 맞혔어요.` : `${count}문제의 복습을 마쳤어요.`}</p>
   <button type="button" class="btn primary" data-go="review">오답노트 보기</button>
-  <button type="button" class="btn" data-go="library">기출 자료 보기</button></section>`;
+  <button type="button" class="btn" data-go="library">모의고사 목록</button></section>`;
 }
 
 function renderQuestion() {
   const question = sessionQuestion(session.ids[session.index]);
   const record = recordFor(question.id);
   const demo = session.demo;
+  const original = question.id.startsWith("original:");
   const hasGrade = isGraded(question);
   const graded = session.result !== null;
   const source = safeSourceUrl(question.sourceUrl) || examLink(question.exam);
@@ -288,7 +292,8 @@ function renderQuestion() {
       <div class="question-body">
       <div class="row between"><span class="kicker">${escape(session.label)}</span><span class="dim small"><strong>${session.index+1}</strong> / ${session.ids.length} 문제</span></div>
       <div class="progress" role="progressbar" aria-label="풀이 진행" aria-valuemin="0" aria-valuemax="${session.ids.length}" aria-valuenow="${session.index+1}"><i style="width:${(session.index+1)/session.ids.length*100}%"></i></div>
-      <div class="row between"><p class="dim small">${escape(subjects[question.subject])} · ${question.number}번</p>${demo ? '<p class="dim small">예시 풀이는 저장되지 않아요.</p>' : session.review ? '<button type="button" class="btn ghost" data-go="review">목록으로</button>' : ""}</div>
+      <div class="row between"><p class="dim small">${escape(subjects[question.subject])} · ${question.number}번${original ? ` · ${escape(question.topic)}` : ""}</p>${demo ? '<p class="dim small">예시 풀이는 저장되지 않아요.</p>' : session.review ? '<button type="button" class="btn ghost" data-go="review">목록으로</button>' : original ? '<button type="button" class="btn ghost" data-go="library">모의고사 목록</button>' : ""}</div>
+      ${original ? '<p class="dim small">자체 제작 연습문제 · 실제 기출 아님</p>' : ""}
       <h2 class="qtext" tabindex="-1" id="question-heading">${escape(title)}</h2>
       ${question.documentId ? `<div class="row strip"><button type="button" class="btn" id="view-upload">첨부 원본 보기</button>${question.needsVisual ? '<span class="source-note">그림·도표는 원본과 함께 확인하세요.</span>' : ""}</div>` : ""}
       ${question.kind === "reconstructed" ? '<p class="source-note">복원문제 · 실제 시험의 표현이나 선택지와 다를 수 있어요.</p>' : ""}
@@ -298,7 +303,7 @@ function renderQuestion() {
       ${feedback}
       </div>
       <div class="row between actions">
-        <div class="row">${source ? `<a class="btn" href="${source}" target="_blank" rel="noopener">기출 원문 열기</a>${sourceShareButton(source)}` : ""}${!demo && !record.removedAt && (data.bank[question.id] || data.records[question.id]) ? `<button type="button" class="btn danger" data-delete="${escape(question.id)}">문제 삭제</button>` : ""}</div>
+        <div class="row">${source ? `<a class="btn" href="${source}" target="_blank" rel="noopener">기출 원문 열기</a>${sourceShareButton(source)}` : ""}${original ? `<button type="button" class="btn" data-save-original ${record.review && !record.removedAt ? "disabled" : ""}>${record.review && !record.removedAt ? "복습에 추가됨" : "복습에 추가"}</button>` : ""}${!demo && !record.removedAt && (data.bank[question.id] || data.records[question.id]) ? `<button type="button" class="btn danger" data-delete="${escape(question.id)}">문제 삭제</button>` : ""}</div>
         <div class="row">${hasGrade ? (graded ? `<button type="button" class="btn primary" id="next-question">${session.index+1 === session.ids.length ? (session.review && !demo ? "목록으로 돌아가기" : "결과 보기") : "다음 문제"}</button>` : `<button type="button" class="btn primary" id="check-answer" ${session.selected === null ? "disabled" : ""}>정답 확인</button>`) : `<button type="button" class="btn" id="keep-pending">아직 어려워요</button><button type="button" class="btn primary" id="mark-reviewed">다시 풀었어요</button>`}</div>
       </div>
     </section>
@@ -389,7 +394,7 @@ function renderReview() {
     ${[["pending","복습 대기"],["done","복습 완료"]].map(([id,label])=>`<button type="button" class="btn" data-review-filter="${id}" aria-pressed="${reviewFilter===id}">${label}</button>`).join("")}
     </div>
     <div class="row filters subject-filters" aria-label="과목">${[["all","전체"],...subjects.map((name,i)=>[String(i),name])].map(([id,label])=>{const count=visible.filter(({question})=>id==="all"||question.subject===Number(id)).length;return `<button type="button" class="btn subject-filter" data-subject="${id}" aria-label="${label}, ${count}문제" aria-pressed="${subjectFilter===id}"><span class="subject-count" aria-hidden="true">${count}</span><span>${label}</span></button>`;}).join("")}</div>
-    ${filtered.length ? `<div class="collection">${cards}</div>` : `<section class="card empty"><h2>표시할 문제가 없어요</h2><p class="dim">기출 자료에서 문제를 저장하면 여기에 표시됩니다.</p><button class="btn" type="button" data-go="library">기출 자료 보기</button></section>`}</section>`;
+    ${filtered.length ? `<div class="collection">${cards}</div>` : `<section class="card empty"><h2>표시할 문제가 없어요</h2><p class="dim">문제를 틀리거나 복습에 추가하면 여기에 표시됩니다.</p><button class="btn" type="button" data-go="library">모의고사 풀기</button></section>`}</section>`;
 }
 
 function isFromRound(question, exam) {
@@ -420,24 +425,12 @@ function examHasAnsweredQuestion(exam, bank, records) {
   return Object.values(bank || {}).some(q => isFromRound(q, exam) && records?.[q.id]?.answered === true && !records[q.id].removedAt);
 }
 
-function renderLibrary() {
-  const filteredExams = exams.filter(exam => yearFilter === "all" || exam.year === Number(yearFilter));
-  const cards = filteredExams.map(exam => {
-    const answered = examHasAnsweredQuestion(exam,data.bank,data.records);
-    return `<article class="card exam-card${answered ? ' has-answered' : ''}" data-exam-round="${exam.kokRound}" aria-label="${escape(exam.title)}${answered ? ', 풀이 기록 있음' : ''}"><div class="row between"><h3>${escape(exam.title)}</h3><span class="source-badge ${exam.kind === "reconstructed" ? "reconstructed" : ""}">${exam.kind === "reconstructed" ? "복원문제" : "공개 기출"}</span></div><p class="dim small">기출콕${exam.cbtUrl ? " · 전자문제집 CBT" : ""}</p><div class="row"><a class="btn" href="${exam.url}" target="_blank" rel="noopener">기출콕에서 풀기</a>${exam.cbtUrl ? `<a class="btn" href="${exam.cbtUrl}" target="_blank" rel="noopener">CBT에서 풀기</a>` : ""}<button type="button" class="btn primary" data-round-review="${escape(exam.id)}" aria-label="${escape(exam.title)} 복습하기">복습하기</button></div></article>`;
-  }).join("");
-  content.innerHTML = `<section><div class="row between subhead"><h2>2020~2026년 회차별 문제</h2><div class="row"><button type="button" class="btn" data-demo="start">예시 문제 풀기</button><button type="button" class="btn" id="open-cbt-paste">CBT 문제 추가</button><button type="button" class="btn" id="open-import">문제 파일 가져오기</button></div></div><p class="source-note">2022년 3회부터는 복원문제입니다. 해당 회차에 수록된 문제는 원문 사이트에서 확인하세요.</p>
-    <div class="row filters" aria-label="기출 연도">${[["all","전체"],...[2026,2025,2024,2023,2022,2021,2020].map(year=>[String(year),year+'년'])].map(([id,label])=>`<button type="button" class="btn" data-year="${id}" aria-pressed="${yearFilter===id}">${label}</button>`).join("")}</div><p class="small dim strip" role="status">${filteredExams.length}개 회차 · SQLite</p><div class="library" id="exam-catalog">${cards}</div></section>`;
-  content.querySelectorAll("[data-year]").forEach(button=>button.addEventListener("click",()=>{
-    yearFilter=button.dataset.year;renderLibrary();content.querySelector('[data-year="'+yearFilter+'"]').focus({preventScroll:true});
-  }));
-}
-
+function renderLibrary() { renderOriginalLibrary(); }
 
 function nextQuestion() {
   let next = session.index + 1;
   while (next < session.ids.length && (!sessionQuestion(session.ids[next]) ||
-    (!session.demo && recordFor(session.ids[next]).removedAt))) next++;
+    (!session.demo && !session.originalRound && recordFor(session.ids[next]).removedAt))) next++;
   if (next >= session.ids.length) {
     if (session.review && !session.demo) {
       navigate("review");
@@ -528,8 +521,10 @@ function checkAnswer(question) {
   if (session.demo) {
     if (!correct) session.missed.push(question.id);
   } else {
+    refreshStoredData();
     const record = recordFor(question.id);
-    updateRecord(question.id, {answered:true, review:correct ? (record.review ? "done" : undefined) : "pending"}, {answered:true,reviewed:record.review === "pending" || record.review === "done",correct});
+    const activeReview = !record.removedAt && ["pending", "done"].includes(record.review);
+    updateRecord(question.id, {answered:true, review:correct ? (activeReview ? "done" : undefined) : "pending"}, {answered:true,reviewed:activeReview,correct});
   }
   render();
   $("next-question").focus();
@@ -681,6 +676,10 @@ document.addEventListener("click", (event) => {
   if (control.id === "open-import") { openImportDialog(); return; }
   const question = session && sessionQuestion(session.ids[session.index]);
   if (!question) return;
+  if (control.hasAttribute("data-save-original") && question.id.startsWith("original:")) {
+    const saved = updateRecord(question.id, {review:"pending"});
+    render(); if (saved) announce("복습에 추가했어요."); return;
+  }
   if (fields.choice !== undefined && !session.result) {
     session.selected = Number(fields.choice);
     content.querySelectorAll("[data-choice]").forEach((choice)=>choice.setAttribute("aria-pressed",String(choice === control)));
@@ -708,7 +707,7 @@ window.addEventListener("storage", (event) => {
   if (event.key !== storageKey) return;
   refreshStoredData();
   updateMetrics();
-  if (session && !session.demo && (!findQuestion(session.ids[session.index]) || recordFor(session.ids[session.index]).removedAt)) navigate("review");
+  if (session && !session.demo && (!findQuestion(session.ids[session.index]) || (!session.originalRound && recordFor(session.ids[session.index]).removedAt))) navigate("review");
   else if (!session) render();
   else renderDeleteNotice();
 });

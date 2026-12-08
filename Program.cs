@@ -81,9 +81,15 @@ app.MapGet("/api/catalog", (CbtQuestionLookup lookup) => Results.Json(new
     packagedDatabase = examCatalog.PackagedDatabase,
     total = examCatalog.Rounds.Count,
     questionCount = examCatalog.QuestionCount,
+    originalPracticeCount = examCatalog.PracticeQuestions.Count,
     liveQuestionCount = lookup.ConfiguredQuestionCount,
     rounds = examCatalog.Rounds
 }));
+app.MapGet("/api/practice/{roundId}", (string roundId) =>
+{
+    if (!examCatalog.Rounds.Any(round => round.Id == roundId)) return Results.NotFound();
+    return Results.Ok(examCatalog.PracticeQuestions.Where(question => question.Exam == $"original-{roundId}"));
+});
 app.MapGet("/api/catalog/cbt/{examRef:int}/{number:int}", async (int examRef, int number,
     CbtQuestionLookup lookup, CancellationToken cancellationToken) =>
 {

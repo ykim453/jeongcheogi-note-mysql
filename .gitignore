@@ -9,6 +9,8 @@ appsettings.Local.json
 *.zip
 *.log
 TestResults/
+__pycache__/
+*.pyc
 Database/cbt-crawl-sources.local.json
 Database/.cbt-crawl.lock
 Database/cbt-question-seed.json.*.tmp

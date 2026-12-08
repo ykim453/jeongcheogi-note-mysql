@@ -45,6 +45,10 @@ try
 {
     var databaseDirectory = Directory.CreateDirectory(Path.Combine(root.FullName, "Database"));
     File.Copy(Path.Combine(AppContext.BaseDirectory, "exam-catalog.sql"), Path.Combine(databaseDirectory.FullName, "exam-catalog.sql"));
+    var practice = new PracticeQuestion("original:test:1", "original-test", "자체 제작 테스트", 1, 0,
+        "검증", "검증용 질문", ["하나", "둘", "셋", "넷"], 2, "검증용 해설입니다.");
+    File.WriteAllText(Path.Combine(databaseDirectory.FullName, "original-practice.json"),
+        JsonSerializer.Serialize(new[] { practice }, JsonSerializerOptions.Web));
     var seedPath = Path.Combine(databaseDirectory.FullName, "cbt-question-seed.json");
     var manifestPath = Path.Combine(root.FullName, "crawl-manifest.json");
     var original = new CbtQuestion(15337, 2, "이전에 등록한 연습 문제", ["하나", "둘", "셋", "넷"], 4,
@@ -61,6 +65,8 @@ try
     Check(await CbtCatalogCrawler.CrawlAsync(root.FullName, manifestPath, client) == 2, "The crawl should read both fixture questions.");
 
     var catalog = new ExamCatalog(root.FullName);
+    Check(catalog.PracticeQuestions.Count == 1 && catalog.PracticeQuestions[0].Stem == practice.Stem &&
+        catalog.PracticeQuestions[0].Answer == 2, "Original practice seed must survive SQLite storage.");
     var first = catalog.FindQuestion(15337, 1);
     var second = catalog.FindQuestion(15337, 3);
     Check(catalog.QuestionCount == 3, "Expected two crawled questions plus the original seed row.");
@@ -84,6 +90,8 @@ try
 
     ExamCatalog.CreatePackagedDatabase(root.FullName);
     var packaged = new ExamCatalog(root.FullName);
+    Check(packaged.PracticeQuestions.Count == 1 && packaged.PracticeQuestions[0].Explanation == practice.Explanation,
+        "Packaged SQLite must retain original practice explanations.");
     Check(packaged.PackagedDatabase && packaged.FindQuestion(15337, 1)?.Answer == 2,
         "The deployment SQLite packager must include the crawled question.");
     var packagedPath = Path.Combine(databaseDirectory.FullName, "exam-catalog.sqlite3");
