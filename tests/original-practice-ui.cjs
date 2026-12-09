@@ -97,23 +97,23 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:5198';
     assert.equal(await page.locator('#review-count').innerText(), '2');
     // Failed and cancelled loads must not replace a later page.
     await showLibrary();
-    await page.route('**/api/practice/2024-01', route => route.abort());
+    await page.route('**/api/practice/2024-01*', route => route.abort());
     await page.locator('#exam-catalog [data-original-round="2024-01"]').first().click();
     await page.getByRole('heading', { name: '문제를 불러오지 못했어요' }).waitFor();
-    await page.unroute('**/api/practice/2024-01');
+    await page.unroute('**/api/practice/2024-01*');
     await page.getByRole('button', { name: '다시 시도', exact: true }).click();
     await page.locator('#question-heading').waitFor();
     await showLibrary();
     let release;
     const barrier = new Promise(resolve => { release = resolve; });
-    await page.route('**/api/practice/2024-02', async route => { await barrier; await route.continue(); });
+    await page.route('**/api/practice/2024-02*', async route => { await barrier; await route.continue(); });
     await page.locator('#exam-catalog [data-original-round="2024-02"]').first().click();
     await page.locator('[data-nav="review"]').click();
     release();
     await page.waitForTimeout(500);
     assert.equal(await page.locator('#page-title').innerText(), '오답노트');
     assert.equal(await page.locator('#question-heading').count(), 0);
-    await page.unroute('**/api/practice/2024-02');
+    await page.unroute('**/api/practice/2024-02*');
     await showLibrary();
     const output = process.env.QA_OUTPUT;
     if (output) {

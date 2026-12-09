@@ -1,6 +1,89 @@
 const originalQuestionCache = new Map();
 const practiceRoundCache = new Map();
+const practiceLoads = new Map();
+const practiceCacheName = "jeongcheogi-practice-v1";
 let practiceRequest = 0;
+let practicePrefetchTimer;
+let practiceLoading = null;
+
+function renderPracticeLoading() {
+  const slow = Date.now() - practiceLoading.startedAt >= 5000;
+  content.innerHTML = `<section class="card empty" role="status"><h2>문제를 불러오고 있어요</h2>
+    <p class="dim" id="practice-load-message">${slow ? "서버 응답을 기다리고 있어요. 처음 연결할 때는 1분 정도 걸릴 수 있어요." : "잠시만 기다려 주세요."}</p>
+    <button type="button" class="btn" data-go="library">목록으로</button></section>`;
+}
+
+function validPracticeRows(rows, roundId) {
+  return Array.isArray(rows) && rows.length === practiceCounts[`original-${roundId}`] && rows.length > 0 &&
+    new Set(rows.map(q => q?.id)).size === rows.length &&
+    new Set(rows.map(q => q?.number)).size === rows.length &&
+    rows.every(q => q && typeof q.id === "string" && q.id.startsWith(`original:${roundId}:`) &&
+      q.exam === `original-${roundId}` && Number.isInteger(q.number) && q.number >= 1 && q.number <= 100 &&
+      q.subject === Math.floor((q.number-1)/20) && typeof q.stem === "string" && q.stem.trim() &&
+      typeof q.title === "string" && typeof q.topic === "string" &&
+      typeof q.explanation === "string" && Array.isArray(q.options) && q.options.length === 4 &&
+      q.options.every(option => typeof option === "string" && option.trim()) &&
+      new Set(q.options).size === 4 && [1,2,3,4].includes(q.answer));
+}
+
+async function readPracticeCache(url, roundId) {
+  try {
+    const cache = await caches.open(practiceCacheName);
+    const response = await cache.match(url);
+    if (!response) return null;
+    const rows = await response.json();
+    if (response.ok && validPracticeRows(rows, roundId)) return rows;
+    await cache.delete(url);
+  } catch { /* Storage can be unavailable; the network remains usable. */ }
+  return null;
+}
+
+async function writePracticeCache(url, rows) {
+  try {
+    const cache = await caches.open(practiceCacheName);
+    await cache.put(url, new Response(JSON.stringify(rows), {headers:{"Content-Type":"application/json"}}));
+    // Bound public question data separately from personal records. Keep two complete versions at most.
+    const entries = await cache.keys();
+    await Promise.all(entries.slice(0, Math.max(0, entries.length - exams.length * 2)).map(entry => cache.delete(entry)));
+  } catch { /* Full or disabled storage must not prevent practice. */ }
+}
+
+function loadPracticeRound(roundId) {
+  if (practiceRoundCache.has(roundId)) return Promise.resolve(practiceRoundCache.get(roundId));
+  if (practiceLoads.has(roundId)) return practiceLoads.get(roundId);
+  const pending = (async () => {
+    const url = `/api/practice/${encodeURIComponent(roundId)}?v=${encodeURIComponent(practiceVersion)}`;
+    let rows = await readPracticeCache(url, roundId);
+    if (!rows) {
+      const response = await fetch(url, {signal:AbortSignal.timeout(90000)});
+      if (!response.ok) throw new Error("practice_unavailable");
+      rows = await response.json();
+      if (!validPracticeRows(rows, roundId)) throw new Error("invalid_practice");
+      void writePracticeCache(url, rows);
+    }
+    practiceRoundCache.set(roundId, rows);
+    rows.forEach(q => originalQuestionCache.set(q.id, q));
+    return rows;
+  })();
+  practiceLoads.set(roundId, pending);
+  pending.then(() => practiceLoads.delete(roundId), () => practiceLoads.delete(roundId));
+  return pending;
+}
+
+function canPrefetchPractice() {
+  const connection = navigator.connection;
+  return document.visibilityState === "visible" && !connection?.saveData && !/^(slow-)?2g$/.test(connection?.effectiveType || "");
+}
+
+function schedulePracticePrefetch() {
+  clearTimeout(practicePrefetchTimer);
+  if (!canPrefetchPractice()) return;
+  practicePrefetchTimer = setTimeout(() => {
+    if (!canPrefetchPractice() || !document.getElementById("practice-library-title")) return;
+    const button = content.querySelector("#exam-catalog [data-original-round]");
+    if (button) loadPracticeRound(button.dataset.originalRound).catch(() => {});
+  }, 600);
+}
 
 async function startOriginalRound(roundId, subject = "all", updateHistory = true) {
   const round = exams.find(item => item.id === roundId);
@@ -11,25 +94,16 @@ async function startOriginalRound(roundId, subject = "all", updateHistory = true
   session = null;
   const hash = `#practice/${roundId}/${subject}`;
   if (updateHistory && location.hash !== hash) history.pushState(null, "", hash);
-  render();
-  content.innerHTML = '<section class="card empty" role="status"><h2>문제를 불러오고 있어요</h2><p class="dim">잠시만 기다려 주세요.</p></section>';
+  practiceLoading = {request, startedAt:Date.now()};
+  if (!practiceRoundCache.has(roundId)) render();
+  const slowLoadTimer = setTimeout(() => {
+    if (request === practiceRequest && $("practice-load-message"))
+      $("practice-load-message").textContent = "서버 응답을 기다리고 있어요. 처음 연결할 때는 1분 정도 걸릴 수 있어요.";
+  }, 5000);
   try {
-    let rows = practiceRoundCache.get(roundId);
-    if (!rows) {
-      const response = await fetch(`/api/practice/${encodeURIComponent(roundId)}`, {signal:AbortSignal.timeout(20000)});
-      if (!response.ok) throw new Error("practice_unavailable");
-      rows = await response.json();
-      if (!Array.isArray(rows) || rows.length !== practiceCounts[`original-${roundId}`] || !rows.length ||
-          rows.some(q => typeof q.id !== "string" || !q.id.startsWith(`original:${roundId}:`) ||
-            q.exam !== `original-${roundId}` || !Number.isInteger(q.number) || q.number < 1 || q.number > 100 ||
-            q.subject !== Math.floor((q.number-1)/20) || typeof q.stem !== "string" || !q.stem.trim() ||
-            typeof q.explanation !== "string" || !Array.isArray(q.options) || q.options.length !== 4 ||
-            q.options.some(option => typeof option !== "string" || !option.trim()) || ![1,2,3,4].includes(q.answer)))
-        throw new Error("invalid_practice");
-      practiceRoundCache.set(roundId, rows);
-      rows.forEach(q => originalQuestionCache.set(q.id, q));
-    }
+    const rows = await loadPracticeRound(roundId);
     if (request !== practiceRequest) return;
+    practiceLoading = null;
     refreshStoredData();
     const questions = rows.filter(q => subject === "all" || q.subject === Number(subject));
     session = {ids:questions.map(q => q.id), label:`${round.title} 대비 · 자체 제작`, review:false,
@@ -38,10 +112,13 @@ async function startOriginalRound(roundId, subject = "all", updateHistory = true
     $("question-heading")?.focus();
   } catch {
     if (request !== practiceRequest) return;
+    practiceLoading = null;
     content.innerHTML = `<section class="card empty" role="alert"><h2>문제를 불러오지 못했어요</h2>
       <p class="dim">연결을 확인한 뒤 다시 시도해 주세요.</p>
       <button type="button" class="btn primary" data-original-round="${escape(roundId)}" data-practice-subject="${subject}">다시 시도</button>
       <button type="button" class="btn" data-go="library">목록으로</button></section>`;
+  } finally {
+    clearTimeout(slowLoadTimer);
   }
 }
 
@@ -78,7 +155,16 @@ function renderOriginalLibrary() {
         <a class="btn" href="${exam.url}" target="_blank" rel="noopener">기출콕</a>${exam.cbtUrl ? `<a class="btn" href="${exam.cbtUrl}" target="_blank" rel="noopener">CBT</a>` : ""}</div></div>`).join("")}</div>
       <button type="button" class="btn question-area" id="open-cbt-paste">CBT 문제 추가</button></details>
     </section>`;
+  schedulePracticePrefetch();
 }
+
+function prefetchPracticeIntent(event) {
+  const button = event.target.closest("[data-original-round]");
+  if (!button || !canPrefetchPractice() || button.contains(event.relatedTarget)) return;
+  loadPracticeRound(button.dataset.originalRound).catch(() => {});
+}
+document.addEventListener("pointerover", prefetchPracticeIntent);
+document.addEventListener("focusin", prefetchPracticeIntent);
 
 document.addEventListener("click", event => {
   const button = event.target.closest("button");

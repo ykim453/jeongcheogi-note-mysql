@@ -242,6 +242,7 @@ function render() {
   renderDeleteNotice();
   if (session?.completed) { renderSummary(); return; }
   if (session) { renderQuestion(); return; }
+  if (view === "practice" && practiceLoading?.request === practiceRequest) { renderPracticeLoading(); return; }
   if (view === "review") {
     if (roundReviewExam) renderRoundReview(roundReviewExam);
     else renderReview();

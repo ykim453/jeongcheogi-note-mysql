@@ -1,5 +1,7 @@
 using System.Threading.RateLimiting;
+using System.IO.Compression;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.ResponseCompression;
 
 if (args is ["--seed-catalog"])
 {
@@ -32,6 +34,14 @@ if (int.TryParse(Environment.GetEnvironmentVariable("PORT"), out var port)) buil
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 11_000_000);
 var examCatalog = new ExamCatalog(builder.Environment.ContentRootPath);
 builder.Services.AddSingleton(new ClientAssets(builder.Environment.ContentRootPath, examCatalog));
+builder.Services.AddResponseCompression(options => {
+    options.EnableForHttps = true;
+    options.Providers.Add<BrotliCompressionProvider>();
+    options.Providers.Add<GzipCompressionProvider>();
+    options.MimeTypes = ["application/json", "text/javascript"];
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(options => options.Level = CompressionLevel.Optimal);
+builder.Services.Configure<GzipCompressionProviderOptions>(options => options.Level = CompressionLevel.Optimal);
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient(CbtCatalogCrawler.HttpClientName,
     client => CbtCatalogCrawler.ConfigureClient(client, TimeSpan.FromSeconds(3)))
@@ -51,6 +61,7 @@ builder.Services.AddRateLimiter(options => {
     options.AddConcurrencyLimiter("ai", x => { x.PermitLimit = 4; x.QueueLimit = 0; });
 });
 var app = builder.Build();
+app.UseRouting();
 app.Use(async (ctx, next) => {
     ctx.Response.Headers.CacheControl = "no-store";
     ctx.Response.Headers.XContentTypeOptions = "nosniff";
@@ -71,9 +82,14 @@ app.Use(async (ctx, next) => {
         if (!ctx.Response.HasStarted) { ctx.Response.StatusCode = 503; await ctx.Response.WriteAsJsonAsync(new { error = "서버 연결을 확인하고 있어요. 잠시 후 다시 시도해 주세요.", code = "service_unavailable" }); }
     }
 });
+// No user-supplied or AI content enters the compression branch, including HTTPS.
+app.UseWhen(ctx => ctx.GetEndpoint()?.Metadata.GetMetadata<PublicAssetEndpoint>() is not null
+    && (HttpMethods.IsGet(ctx.Request.Method) || HttpMethods.IsHead(ctx.Request.Method)),
+    branch => branch.UseResponseCompression());
 app.UseRateLimiter();
 app.MapGet("/", (ClientAssets assets) => Results.Content(assets.Html, "text/html; charset=utf-8"));
-app.MapGet("/app.js", (ClientAssets assets) => Results.Content(assets.Script, "text/javascript; charset=utf-8"));
+app.MapMethods("/app.js", [HttpMethods.Get, HttpMethods.Head], (ClientAssets assets) => assets.ScriptResponse)
+    .WithMetadata(PublicAssetEndpoint.Instance);
 app.MapGet("/healthz", () => Results.Text("ok"));
 app.MapGet("/api/catalog", (CbtQuestionLookup lookup) => Results.Json(new
 {
@@ -85,11 +101,10 @@ app.MapGet("/api/catalog", (CbtQuestionLookup lookup) => Results.Json(new
     liveQuestionCount = lookup.ConfiguredQuestionCount,
     rounds = examCatalog.Rounds
 }));
-app.MapGet("/api/practice/{roundId}", (string roundId) =>
+app.MapMethods("/api/practice/{roundId}", [HttpMethods.Get, HttpMethods.Head], (string roundId, ClientAssets assets) =>
 {
-    if (!examCatalog.Rounds.Any(round => round.Id == roundId)) return Results.NotFound();
-    return Results.Ok(examCatalog.PracticeQuestions.Where(question => question.Exam == $"original-{roundId}"));
-});
+    return assets.FindPractice(roundId) is { } response ? (IResult)response : Results.NotFound();
+}).WithMetadata(PublicAssetEndpoint.Instance);
 app.MapGet("/api/catalog/cbt/{examRef:int}/{number:int}", async (int examRef, int number,
     CbtQuestionLookup lookup, CancellationToken cancellationToken) =>
 {
