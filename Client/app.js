@@ -602,13 +602,13 @@ function getChat(id) {
 function updateChat(id) {
   if (session?.ids[session.index] !== id || !$("ai-status")) return;
   const chat = getChat(id);
-  $("ai-status").textContent = chat.error || (chat.pending ? "답변을 작성하고 있어요." : aiAvailable === true ? "" : aiAvailable === false ? `${aiProvider === "gemini" ? "Gemini" : "AI"} 연결을 준비하고 있어요. 연결이 완료되면 로그인 없이 여기서 질문할 수 있어요.` : "AI 연결 상태 확인 중");
+  $("ai-status").textContent = chat.error || (chat.pending ? (aiAvailable === true ? "답변을 작성하고 있어요." : "AI 서버에 연결 중이에요. 첫 질문은 1분 정도 더 걸릴 수 있어요.") : "");
   $("ai-status").hidden = !$("ai-status").textContent;
-  $("ai-provider-note").hidden = aiAvailable !== true;
+  $("ai-provider-note").hidden = false;
   $("ai-provider-note").textContent = aiProvider === "gemini" ? "Gemini가 답변해요. 무료 API의 질문과 답변은 Google의 제품 개선에 사용될 수 있어요. 개인정보는 입력하지 마세요." : "OpenAI가 답변해요.";
-  $("ask-form").hidden = aiAvailable !== true;
-  $("ai-panel").querySelector(".pills").hidden = aiAvailable !== true;
-  $("send-question").disabled = aiAvailable !== true || chat.pending;
+  $("ask-form").hidden = false;
+  $("ai-panel").querySelector(".pills").hidden = false;
+  $("send-question").disabled = chat.pending;
   $("chatlog").innerHTML = chat.messages.map(({role,text}) => `<div class="chat ${role}"><strong>${role === "user" ? "나" : "AI 튜터"}</strong>${escape(text)}</div>`).join("");
   $("chatlog").scrollTop = $("chatlog").scrollHeight;
 }
@@ -616,7 +616,9 @@ function updateChat(id) {
 async function askTutor(question) {
   const chat = getChat(question.id);
   const message = $("ask-input").value.trim();
-  if (!message || chat.pending || aiAvailable !== true) return;
+  if (!message || chat.pending) return;
+  const selected = session.selected;
+  const revealed = !!session.result;
   const history = chat.messages.slice(-6).map(({role,text})=>({role,text}));
   chat.error = "";
   chat.pending = true;
@@ -625,7 +627,9 @@ async function askTutor(question) {
   $("ask-input").value = "";
   updateChat(question.id);
   try {
-    const response = await fetch("/api/tutor", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({question:{subject:subjects[question.subject],title:question.title, number:question.number, stem:question.stem, options:question.options, selected:session.selected, answer:session.result ? question.answer : null}, message, history})});
+    await ensureAiConnection();
+    updateChat(question.id);
+    const response = await fetch("/api/tutor", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({question:{subject:subjects[question.subject],title:question.title, number:question.number, stem:question.stem, options:question.options, selected, answer:revealed ? question.answer : null}, message, history}), signal:AbortSignal.timeout(65000)});
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "AI 연결에 문제가 생겼어요. 다시 시도해 주세요.");
     chat.messages.push({role:"assistant",text:result.answer});
@@ -718,4 +722,3 @@ window.addEventListener("hashchange", () => {
 
 navigateFromAddress();
 refreshStudyDay();
-fetch("/api/tutor", {signal:AbortSignal.timeout(8000)}).then((response)=>response.ok ? response.json() : null).then((status)=>{aiAvailable = status?.enabled === true; aiProvider = status?.provider === "openai" ? "openai" : "gemini";}).catch(()=>{aiAvailable = false;}).finally(()=>updateChat(session?.ids[session.index]));

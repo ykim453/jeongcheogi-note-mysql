@@ -52,7 +52,7 @@ function loadPracticeRound(roundId) {
   if (practiceRoundCache.has(roundId)) return Promise.resolve(practiceRoundCache.get(roundId));
   if (practiceLoads.has(roundId)) return practiceLoads.get(roundId);
   const pending = (async () => {
-    const url = `/api/practice/${encodeURIComponent(roundId)}?v=${encodeURIComponent(practiceVersion)}`;
+    const url = practiceUrl(roundId);
     let rows = await readPracticeCache(url, roundId);
     if (!rows) {
       const response = await fetch(url, {signal:AbortSignal.timeout(90000)});
