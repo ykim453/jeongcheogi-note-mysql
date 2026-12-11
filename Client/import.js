@@ -71,8 +71,11 @@ $("load-bank").addEventListener("click",async()=>{
   importController = controller;
   $("load-bank").disabled = $("bank-file").disabled = true;
   $("load-bank").textContent = "읽는 중…";
-  $("import-error").textContent = "문제와 보기를 읽고 있어요. 최대 1분 정도 걸릴 수 있어요.";
+  $("import-error").textContent = "파일 분석 서버에 연결 중이에요. 첫 연결은 1분 정도 걸릴 수 있어요.";
   try {
+    await ensureAiConnection(controller.signal);
+    if (controller.signal.aborted) return;
+    $("import-error").textContent = "문제와 보기를 읽고 있어요. 최대 1분 정도 걸릴 수 있어요.";
     const encoded = await readFileBase64(file);
     if (controller.signal.aborted) return;
     const response = await fetch("/api/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mimeType,data:encoded,startPage,endPage}),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(65000)])});

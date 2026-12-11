@@ -11,7 +11,7 @@ function safeQuestionImage(value) {
 
 async function readCbtCatalogQuestion(examRef, number, signal) {
   try {
-    const timeout = AbortSignal.timeout(6500);
+    const timeout = AbortSignal.timeout(isStaticStudySite ? 90000 : 6500);
     const response = await fetch(`/api/catalog/cbt/${examRef}/${number}`, {
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout
     });

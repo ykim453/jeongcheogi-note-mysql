@@ -14,29 +14,41 @@ public sealed class ClientAssets
     public string Html { get; }
     public string Script { get; }
     public string PracticeVersion { get; }
+    public string ScriptPath { get; }
     public PublicAssetResponse ScriptResponse { get; }
+    internal IReadOnlyDictionary<string, byte[]> PracticeJson { get; }
     private readonly IReadOnlyDictionary<string, PublicAssetResponse> _practiceResponses;
 
     public PublicAssetResponse? FindPractice(string roundId) => _practiceResponses.GetValueOrDefault(roundId);
 
-    public ClientAssets(string root, ExamCatalog catalog)
+    public ClientAssets(string root, ExamCatalog catalog, bool staticSite = false)
     {
         string Read(string name) => File.ReadAllText(Path.Combine(root, "Client", name));
-        string[] files = ["catalog.js","capture.js","study-history.mjs","original-practice.js","app.js","import.js","cbt-paste.js","share.js","local-start.js","reset.js"];
+        string[] files = ["catalog.js","capture.js","study-history.mjs","original-practice.js","backend.js","app.js","import.js","cbt-paste.js","share.js","local-start.js","reset.js","migration.js"];
         var questions = catalog.PracticeQuestions.OrderBy(question => question.Exam, StringComparer.Ordinal)
             .ThenBy(question => question.Number).ToArray();
         PracticeVersion = PublicAssetResponse.ContentHash(JsonSerializer.SerializeToUtf8Bytes(questions, PracticeJsonOptions));
-        _practiceResponses = catalog.Rounds.ToDictionary(round => round.Id, round =>
-            new PublicAssetResponse(JsonSerializer.SerializeToUtf8Bytes(
-                questions.Where(question => question.Exam == $"original-{round.Id}"), PracticeJsonOptions),
-                "application/json; charset=utf-8", PracticeVersion), StringComparer.Ordinal);
+        PracticeJson = catalog.Rounds.ToDictionary(round => round.Id, round =>
+            JsonSerializer.SerializeToUtf8Bytes(
+                questions.Where(question => question.Exam == $"original-{round.Id}"), PracticeJsonOptions), StringComparer.Ordinal);
+        _practiceResponses = PracticeJson.ToDictionary(item => item.Key, item =>
+            new PublicAssetResponse(item.Value, "application/json; charset=utf-8", PracticeVersion), StringComparer.Ordinal);
         var rounds = JsonSerializer.Serialize(catalog.Rounds, JsonSerializerOptions.Web);
         var practiceCounts = JsonSerializer.Serialize(catalog.PracticeQuestions.GroupBy(q => q.Exam)
             .ToDictionary(group => group.Key, group => group.Count()), JsonSerializerOptions.Web);
-        Script = $"(()=>{{\nconst exams = {rounds};\nconst practiceCounts = {practiceCounts};\nconst practiceVersion = {JsonSerializer.Serialize(PracticeVersion)};\n" +
+        const string routing = """
+const studyStaticSiteOrigin = "https://jeongcheogi-study.onrender.com";
+const studyLegacyOrigin = "https://jeongcheogi-note-mysql.onrender.com";
+const practiceUrl = roundId => isStaticStudySite
+  ? `/practice/${practiceVersion}/${encodeURIComponent(roundId)}.json`
+  : `/api/practice/${encodeURIComponent(roundId)}?v=${encodeURIComponent(practiceVersion)}`;
+""";
+        Script = $"(()=>{{\nconst exams = {rounds};\nconst practiceCounts = {practiceCounts};\nconst practiceVersion = {JsonSerializer.Serialize(PracticeVersion)};\nconst isStaticStudySite = {(staticSite ? "true" : "false")};\n" +
+            routing + "\n" +
             string.Join("\n", files.Select(f => Regex.Replace(Read(f), @"^export ", "", RegexOptions.Multiline))) + "\n})();";
         var scriptBytes = Encoding.UTF8.GetBytes(Script);
         ScriptResponse = new PublicAssetResponse(scriptBytes, "text/javascript; charset=utf-8", PublicAssetResponse.ContentHash(scriptBytes));
-        Html = Read("index.html").Replace("<!-- APP_SCRIPT -->", $"<script src=\"/app.js?v={ScriptResponse.Version}\" defer></script>");
+        ScriptPath = staticSite ? $"/assets/app.{ScriptResponse.Version}.js" : $"/app.js?v={ScriptResponse.Version}";
+        Html = Read("index.html").Replace("<!-- APP_SCRIPT -->", $"<script src=\"{ScriptPath}\" defer></script>");
     }
 }

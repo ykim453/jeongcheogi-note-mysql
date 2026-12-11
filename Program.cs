@@ -3,6 +3,12 @@ using System.IO.Compression;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.ResponseCompression;
 
+if (args is ["--export-static", var outputDirectory])
+{
+    StaticSiteExporter.Export(AppContext.BaseDirectory, outputDirectory);
+    return;
+}
+
 if (args is ["--seed-catalog"])
 {
     ExamCatalog.CreatePackagedDatabase(AppContext.BaseDirectory);
@@ -70,7 +76,8 @@ app.Use(async (ctx, next) => {
     try {
         if (ctx.Request.Path.StartsWithSegments("/api") && !HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method)) {
             var origin = builder.Configuration["PUBLIC_ORIGIN"] ?? builder.Configuration["RENDER_EXTERNAL_URL"] ?? $"{ctx.Request.Scheme}://{ctx.Request.Host}";
-            if (!string.Equals(ctx.Request.Headers.Origin.ToString(), origin.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+            var allowedOrigins = new[] {origin.TrimEnd('/'), "https://jeongcheogi-study.onrender.com"};
+            if (!allowedOrigins.Contains(ctx.Request.Headers.Origin.ToString(), StringComparer.OrdinalIgnoreCase))
                 throw new ApiError(403, "이 사이트에서 다시 시도해 주세요.", "invalid_origin");
         }
         await next();
