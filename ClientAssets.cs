@@ -44,7 +44,7 @@ const practiceUrl = roundId => isStaticStudySite
   : `/api/practice/${encodeURIComponent(roundId)}?v=${encodeURIComponent(practiceVersion)}`;
 """;
         Script = $"(()=>{{\nconst exams = {rounds};\nconst practiceCounts = {practiceCounts};\nconst practiceVersion = {JsonSerializer.Serialize(PracticeVersion)};\nconst isStaticStudySite = {(staticSite ? "true" : "false")};\n" +
-            routing + "\n" +
+            routing + "\n" + Read("visits.js") + "\n" + Read("insights.js") + "\n" + Read("visit-start.js") + "\n" +
             string.Join("\n", files.Select(f => Regex.Replace(Read(f), @"^export ", "", RegexOptions.Multiline))) + "\n})();";
         var scriptBytes = Encoding.UTF8.GetBytes(Script);
         ScriptResponse = new PublicAssetResponse(scriptBytes, "text/javascript; charset=utf-8", PublicAssetResponse.ContentHash(scriptBytes));

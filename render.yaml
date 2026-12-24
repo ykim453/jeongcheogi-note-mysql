@@ -22,7 +22,7 @@ services:
         value: strict-origin-when-cross-origin
       - path: /*
         name: Content-Security-Policy
-        value: "default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' blob: https://img.comcbt.com https://img.gichulkok.com; frame-src blob:; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'"
+        value: "default-src 'self'; connect-src 'self' https://mwkkfscqeedodbihzhnh.supabase.co; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' blob: https://img.comcbt.com https://img.gichulkok.com; frame-src blob:; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'"
       - path: /assets/*
         name: Cache-Control
         value: public, max-age=31536000, immutable
