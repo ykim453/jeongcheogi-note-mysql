@@ -10,7 +10,7 @@ function renderPracticeLoading() {
   const slow = Date.now() - practiceLoading.startedAt >= 5000;
   content.innerHTML = `<section class="card empty" role="status"><h2>문제를 불러오고 있어요</h2>
     <p class="dim" id="practice-load-message">${slow ? "서버 응답을 기다리고 있어요. 처음 연결할 때는 1분 정도 걸릴 수 있어요." : "잠시만 기다려 주세요."}</p>
-    <button type="button" class="btn" data-go="library">목록으로</button></section>`;
+    <button type="button" class="btn" data-go="practice">목록으로</button></section>`;
 }
 
 function validPracticeRows(rows, roundId) {
@@ -87,7 +87,7 @@ function schedulePracticePrefetch() {
 
 async function startOriginalRound(roundId, subject = "all", updateHistory = true) {
   const round = exams.find(item => item.id === roundId);
-  if (!round || !["all", "0", "1", "2", "3", "4"].includes(subject)) { navigate("library"); return; }
+  if (!round || !["all", "0", "1", "2", "3", "4"].includes(subject)) { navigate("practice"); return; }
   const request = ++practiceRequest;
   view = "practice";
   roundReviewExam = null;
@@ -116,7 +116,7 @@ async function startOriginalRound(roundId, subject = "all", updateHistory = true
     content.innerHTML = `<section class="card empty" role="alert"><h2>문제를 불러오지 못했어요</h2>
       <p class="dim">연결을 확인한 뒤 다시 시도해 주세요.</p>
       <button type="button" class="btn primary" data-original-round="${escape(roundId)}" data-practice-subject="${subject}">다시 시도</button>
-      <button type="button" class="btn" data-go="library">목록으로</button></section>`;
+      <button type="button" class="btn" data-go="practice">목록으로</button></section>`;
   } finally {
     clearTimeout(slowLoadTimer);
   }
@@ -145,15 +145,9 @@ function renderOriginalLibrary() {
       <p class="dim small">전체 ${exams.length}회차 · ${total.toLocaleString()}문제 · 회차당 100문제</p></div>
       <button type="button" class="btn" id="open-import">문제 파일 가져오기</button></div>
     <p class="dim small strip">연도·회차는 학습용 분류예요. 실제 해당 회차의 기출·복원문제가 아닌 자체 제작 문제이며, 같은 개념도 회차별 조건과 데이터를 바꿔 연습합니다.</p>
-    <div class="row filters" aria-label="모의고사 연도">${[["all","전체"],...[2026,2025,2024,2023,2022,2021,2020].map(year=>[String(year),year+'년'])].map(([id,label])=>
-      `<button type="button" class="btn" data-year="${id}" aria-pressed="${yearFilter===id}">${label}</button>`).join("")}</div>
+    ${yearFilters("모의고사 연도")}
     <p class="small dim strip" role="status">${rounds.length}개 회차</p><div class="library" id="exam-catalog">${cards}</div>
     <div class="row actions">${saved.length ? `<button type="button" class="btn" data-saved-practice>가져온 문제 풀기 · ${saved.length}</button>` : ""}<button type="button" class="btn" data-go="review">오답노트 보기</button></div>
-    <details class="original-source-links"><summary>실제 기출 원문 사이트</summary>
-      <p class="dim small question-area">실제 기출문제는 아래 외부 사이트에서 확인할 수 있어요. 이 앱의 자체 제작 문제와는 별도 자료입니다.</p>
-      <div class="collection question-area">${rounds.map(exam => `<div class="row between"><span>${escape(exam.title)}</span><div class="row">
-        <a class="btn" href="${exam.url}" target="_blank" rel="noopener">기출콕</a>${exam.cbtUrl ? `<a class="btn" href="${exam.cbtUrl}" target="_blank" rel="noopener">CBT</a>` : ""}</div></div>`).join("")}</div>
-      <button type="button" class="btn question-area" id="open-cbt-paste">CBT 문제 추가</button></details>
     </section>`;
   schedulePracticePrefetch();
 }

@@ -77,10 +77,10 @@ function attachGichulkokSaveButtons(destination, readQuestion) {
           try {
             const question = readQuestion(article,location.href);
             if (!question.answer) {status.textContent = "먼저 기출콕의 정답을 확인해 주세요. 확인 후 이 버튼으로 저장할 수 있어요.";return;}
-            const payload = encodeURIComponent(JSON.stringify(question));
+            const payload = encodeURIComponent(JSON.stringify({...question, openReview:true}));
             if (payload.length > 100000) throw new Error("문제 내용이 너무 길어 저장하지 못했어요.");
-            window.open(destination + "/#capture=" + payload,"_blank","noopener");
-            status.textContent = "오답노트가 열리면 저장 완료 표시를 확인하세요. 새 창이 안 뜨면 팝업 허용 후 다시 눌러 주세요.";
+            window.open(destination + "/#capture=" + payload,"_blank","noopener,noreferrer");
+            status.textContent = "새 탭에서 복습하세요. 탭이 열리지 않으면 팝업을 허용해 주세요.";
           } catch (error) {status.textContent = error.message;}
         });
       }

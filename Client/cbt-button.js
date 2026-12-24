@@ -24,23 +24,28 @@ function attachCbtSaveButtons(destination) {
     const questionRow = tables[0]?.rows[0];
     const number = Number(text(questionRow?.cells[0]).match(/^\d+/)?.[0]);
     const choices = tables.slice(1, 5).map((table) => table.rows[0]?.cells[1]);
-    const answer = Number(text(answerElement));
     const original = box.querySelector('a[href*="/cbt/problem/"]')?.href || location.href;
     const examId = original.match(/\/cbt\/(?:page|exam|problem)\/(\d+)\//)?.[1];
-    if (!number || number > 100 || !examId || choices.length !== 4 || choices.some((choice) => !choice) || answer < 1 || answer > 4) continue;
+    if (!number || number > 100 || !examId || !questionRow?.cells[1] || choices.length !== 4 || choices.some((choice) => !choice)) continue;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "jeongcheogi-save";
     button.textContent = "내 오답노트에 저장";
-    button.style.cssText = "display:block;margin:12px 0;padding:10px 16px;border:0;border-radius:9px;background:#174ea5;color:white;font:700 16px/1.5 sans-serif;cursor:pointer;";
+    button.style.cssText = "display:block;margin:6px 0 12px;padding:8px 14px;border:0;border-radius:8px;background:#174ea5;color:white;font:700 15px/1.5 sans-serif;cursor:pointer;";
     button.addEventListener("click", () => {
+      const answer = Number(text(answerElement));
+      if (!Number.isInteger(answer) || answer < 1 || answer > 4 ||
+          !answerElement.getClientRects().length || getComputedStyle(answerElement).visibility !== "visible") {
+        alert("CBT에서 정답보기를 누른 뒤 다시 저장해 주세요.");
+        return;
+      }
       const stemImages = images(tables[0]);
       for (const element of [...box.children]) {
         if (element === tables[1]) break;
         if (element.tagName === "IMG" && /^https:\/\/img\.comcbt\.com\/cbt\/data\//.test(element.src)) stemImages.push(element.src);
       }
       const question = {
-        provider:"comcbt", examId, title:heading, number, subject:Math.floor((number-1)/20),
+        provider:"comcbt", openReview:true, examId, title:heading.trim().slice(0,250), number, subject:Math.floor((number-1)/20),
         stem:text(questionRow.cells[1]), images:stemImages,
         options:choices.map(text), optionImages:choices.map(images), answer,
         sourceUrl:`https://www.comcbt.com/cbt/problem/${examId}/${number}/`,
@@ -48,11 +53,10 @@ function attachCbtSaveButtons(destination) {
       const payload = encodeURIComponent(JSON.stringify(question));
       if (payload.length > 100000) { alert("문제 내용이 너무 길어 저장하지 못했어요."); return; }
       const next = destination + "/#capture=" + payload;
-      window.open(next, "_blank", "noopener");
-      button.textContent = "다시 저장하고 오답노트 열기";
-      // noopener windows can return null even after opening successfully.
+      window.open(next, "_blank", "noopener,noreferrer");
+      button.textContent = "다시 저장하고 복습하기";
     });
-    tables[0].insertAdjacentElement("afterend", button);
+    tables[0].insertAdjacentElement("beforebegin", button);
     added++;
   }
   if (!added && !document.querySelector(".jeongcheogi-save")) alert("이 화면에서 저장할 수 있는 문제를 찾지 못했어요.");

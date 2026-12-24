@@ -30,7 +30,7 @@ function waitSignal(promise, label) {
       return route.abort();
     });
     const started = Date.now();
-    await page.goto(base + '/#library');
+    await page.goto(base + '/#practice');
     await page.locator('#practice-library-title').waitFor();
     results.initialLibraryMilliseconds = Date.now() - started;
     assert.equal(await page.locator('#exam-catalog > article').count(), 21);
@@ -138,7 +138,7 @@ function waitSignal(promise, label) {
     assert.equal(payload.question.answer, null);
     assert.equal(payload.message, '첫 문제를 설명해줘');
     assert.equal((await aiPage.locator('#chatlog').innerText()).includes('첫 문제에 대한 검증 응답'), false);
-    await aiPage.locator('[data-nav="library"]').click();
+    await aiPage.locator('[data-nav="practice"]').click();
     await aiPage.locator(`#exam-catalog [data-original-round="${round}"]`).first().click();
     await aiPage.getByText('첫 문제에 대한 검증 응답', { exact: false }).waitFor();
     assert.equal(getCount, 2);
