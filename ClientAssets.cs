@@ -24,7 +24,7 @@ public sealed class ClientAssets
     public ClientAssets(string root, ExamCatalog catalog, bool staticSite = false)
     {
         string Read(string name) => File.ReadAllText(Path.Combine(root, "Client", name));
-        string[] files = ["catalog.js","capture.js","study-history.mjs","original-practice.js","backend.js","app.js","import.js","cbt-paste.js","share.js","local-start.js","reset.js","migration.js"];
+        string[] files = ["catalog.js","cbt-button.js","gichulkok-button.js","capture.js","study-history.mjs","original-practice.js","backend.js","app.js","import.js","cbt-paste.js","share.js","local-start.js","reset.js","migration.js"];
         var questions = catalog.PracticeQuestions.OrderBy(question => question.Exam, StringComparer.Ordinal)
             .ThenBy(question => question.Number).ToArray();
         PracticeVersion = PublicAssetResponse.ContentHash(JsonSerializer.SerializeToUtf8Bytes(questions, PracticeJsonOptions));

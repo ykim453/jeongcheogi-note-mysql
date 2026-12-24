@@ -83,7 +83,7 @@ const questionShown = page => page.locator('#question-heading').waitFor({ state:
         await route.fulfill({ json: fixture });
       });
       try {
-        await page.goto(base + '/#library');
+        await page.goto(base + '/#practice');
         await page.locator('#practice-library-title').waitFor();
         const before = await storageSnapshot(page);
         const allButton = page.locator('#exam-catalog [data-original-round="' + round + '"]').first();
@@ -121,7 +121,7 @@ const questionShown = page => page.locator('#question-heading').waitFor({ state:
       await context.addInitScript(() => Object.defineProperty(navigator, 'connection', {
         configurable: true, value: { saveData: true, effectiveType: '4g' },
       }));
-      await page.evaluate(() => history.replaceState(null, '', '#library'));
+      await page.evaluate(() => history.replaceState(null, '', '#practice'));
       const reloadStarted = Date.now();
       await page.reload();
       await page.locator('#practice-library-title').waitFor();

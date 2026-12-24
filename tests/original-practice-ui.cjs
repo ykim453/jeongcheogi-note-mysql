@@ -17,11 +17,11 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:5198';
   };
   const snapshot = () => page.evaluate(() => JSON.parse(localStorage.getItem('jeongcheogi-note-v1') || '{}'));
   const showLibrary = async () => {
-    await page.locator('[data-nav="library"]').click();
+    await page.locator('[data-nav="practice"]').click();
     await page.locator('#practice-library-title').waitFor();
   };
   try {
-    await page.goto(base + '/#library');
+    await page.goto(base + '/#practice');
     await page.locator('#practice-library-title').waitFor();
     assert.equal(await page.locator('#exam-catalog > article').count(), 21);
     const catalog = await (await context.request.get(base + '/api/catalog')).json();

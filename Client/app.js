@@ -217,6 +217,11 @@ function navigate(next, updateHistory = true, round = null) {
 
 function navigateFromAddress() {
   const hash = location.hash.slice(1);
+  if (!hash || hash === "connect") {
+    navigate("library", false);
+    if (hash === "connect") $("cbt-bookmark").focus();
+    return;
+  }
   const practiceRoute = /^practice\/(\d{4}-\d{2})\/(all|[0-4])$/.exec(hash);
   if (practiceRoute) { startOriginalRound(practiceRoute[1], practiceRoute[2], false); return; }
   if (hash === "demo") {
@@ -234,7 +239,7 @@ function render() {
   const pageCopy = {
     practice:["문제 풀기", "자체 제작 모의고사를 풀고, 틀린 문제를 과목별로 복습하세요."],
     review:["오답노트", "저장한 문제를 과목별로 찾아 다시 풀어보세요."],
-    library:["학습 자료", "2020~2026년 회차별 자체 제작 모의고사와 기출 원문 링크를 확인하세요."],
+    library:["기출 자료", "회차를 열고 즐겨찾기에서 ‘기출 오답 저장’을 누르면 문제 위에 저장 버튼이 생겨요."],
   };
   [$("page-title").textContent, $("page-description").textContent] = pageCopy[view];
   document.querySelectorAll("[data-nav]").forEach((nav) => nav.setAttribute("aria-current", nav.dataset.nav === view ? "page" : "false"));
@@ -269,7 +274,7 @@ function renderSummary() {
   content.innerHTML = `<section class="card empty"><h2>${session.review ? "복습 완료" : "풀이 완료"}</h2>
   <p class="dim">${gradingCount ? `${gradingCount}문제 중 ${session.correct}문제를 맞혔어요.` : `${count}문제의 복습을 마쳤어요.`}</p>
   <button type="button" class="btn primary" data-go="review">오답노트 보기</button>
-  <button type="button" class="btn" data-go="library">모의고사 목록</button></section>`;
+  <button type="button" class="btn" data-go="practice">모의고사 목록</button></section>`;
 }
 
 function renderQuestion() {
@@ -293,7 +298,7 @@ function renderQuestion() {
       <div class="question-body">
       <div class="row between"><span class="kicker">${escape(session.label)}</span><span class="dim small"><strong>${session.index+1}</strong> / ${session.ids.length} 문제</span></div>
       <div class="progress" role="progressbar" aria-label="풀이 진행" aria-valuemin="0" aria-valuemax="${session.ids.length}" aria-valuenow="${session.index+1}"><i style="width:${(session.index+1)/session.ids.length*100}%"></i></div>
-      <div class="row between"><p class="dim small">${escape(subjects[question.subject])} · ${question.number}번${original ? ` · ${escape(question.topic)}` : ""}</p>${demo ? '<p class="dim small">예시 풀이는 저장되지 않아요.</p>' : session.review ? '<button type="button" class="btn ghost" data-go="review">목록으로</button>' : original ? '<button type="button" class="btn ghost" data-go="library">모의고사 목록</button>' : ""}</div>
+      <div class="row between"><p class="dim small">${escape(subjects[question.subject])} · ${question.number}번${original ? ` · ${escape(question.topic)}` : ""}</p>${demo ? '<p class="dim small">예시 풀이는 저장되지 않아요.</p>' : session.review ? '<button type="button" class="btn ghost" data-go="review">목록으로</button>' : original ? '<button type="button" class="btn ghost" data-go="practice">모의고사 목록</button>' : ""}</div>
       ${original ? '<p class="dim small">자체 제작 연습문제 · 실제 기출 아님</p>' : ""}
       <h2 class="qtext" tabindex="-1" id="question-heading">${escape(title)}</h2>
       ${question.documentId ? `<div class="row strip"><button type="button" class="btn" id="view-upload">첨부 원본 보기</button>${question.needsVisual ? '<span class="source-note">그림·도표는 원본과 함께 확인하세요.</span>' : ""}</div>` : ""}
@@ -395,7 +400,7 @@ function renderReview() {
     ${[["pending","복습 대기"],["done","복습 완료"]].map(([id,label])=>`<button type="button" class="btn" data-review-filter="${id}" aria-pressed="${reviewFilter===id}">${label}</button>`).join("")}
     </div>
     <div class="row filters subject-filters" aria-label="과목">${[["all","전체"],...subjects.map((name,i)=>[String(i),name])].map(([id,label])=>{const count=visible.filter(({question})=>id==="all"||question.subject===Number(id)).length;return `<button type="button" class="btn subject-filter" data-subject="${id}" aria-label="${label}, ${count}문제" aria-pressed="${subjectFilter===id}"><span class="subject-count" aria-hidden="true">${count}</span><span>${label}</span></button>`;}).join("")}</div>
-    ${filtered.length ? `<div class="collection">${cards}</div>` : `<section class="card empty"><h2>표시할 문제가 없어요</h2><p class="dim">문제를 틀리거나 복습에 추가하면 여기에 표시됩니다.</p><button class="btn" type="button" data-go="library">모의고사 풀기</button></section>`}</section>`;
+    ${filtered.length ? `<div class="collection">${cards}</div>` : `<section class="card empty"><h2>표시할 문제가 없어요</h2><p class="dim">문제를 틀리거나 복습에 추가하면 여기에 표시됩니다.</p><button class="btn" type="button" data-go="practice">모의고사 풀기</button></section>`}</section>`;
 }
 
 function isFromRound(question, exam) {
@@ -426,7 +431,71 @@ function examHasAnsweredQuestion(exam, bank, records) {
   return Object.values(bank || {}).some(q => isFromRound(q, exam) && records?.[q.id]?.answered === true && !records[q.id].removedAt);
 }
 
-function renderLibrary() { renderOriginalLibrary(); }
+function yearFilters(label) {
+  const years = [...new Set(exams.map(exam => String(exam.year)))];
+  return `<div class="row filters" aria-label="${escape(label)}">${["all", ...years].map(year =>
+    `<button type="button" class="btn" data-year="${year}" aria-pressed="${yearFilter === year}">${year === "all" ? "전체" : year+"년"}</button>`
+  ).join("")}</div>`;
+}
+
+function renderLibrary() {
+  const rounds = exams.filter(exam => yearFilter === "all" || exam.year === Number(yearFilter));
+  const cards = rounds.map(exam => {
+    const saved = savedRoundQuestions(exam).length;
+    const answered = examHasAnsweredQuestion(exam, data.bank, data.records);
+    const restored = exam.kind === "reconstructed";
+    return `<article class="card exam-card source-round${answered ? " has-answered" : ""}" data-exam-round="${escape(exam.kokRound)}">
+      <div class="row between"><h3>${escape(exam.title)}</h3>
+        <span class="source-badge${restored ? " reconstructed" : ""}">${restored ? "복원문제" : "공개 기출"}</span>
+      </div>
+      <div class="row source-actions">
+        <a class="btn primary" href="${escape(exam.url)}/study" target="_blank" rel="noopener noreferrer">기출콕에서 풀기</a>
+        ${exam.cbtUrl ? `<a class="btn" href="${escape(exam.cbtUrl)}" target="_blank" rel="noopener noreferrer">CBT에서 풀기</a>` : ""}
+      </div>
+      <a class="source-first small" href="${escape(exam.url)}/1" target="_blank" rel="noopener noreferrer">기출콕 1번 문제 바로 열기 ↗</a>
+      ${saved ? `<button type="button" class="btn" data-round-review="${escape(exam.id)}">저장한 ${saved}문제 복습</button>` : ""}
+    </article>`;
+  }).join("");
+  content.innerHTML = `<section aria-labelledby="source-library-title">
+    <div class="card bookmark-setup strip">
+      <a class="btn primary" draggable="true" id="cbt-bookmark" aria-describedby="bookmark-instructions">기출 오답 저장</a>
+      <div id="bookmark-instructions"><strong>이 버튼을 즐겨찾기 모음으로 한 번만 끌어 놓으세요.</strong>
+        <p class="small dim">즐겨찾기 모음이 안 보이면 Ctrl + Shift + B를 누르세요.</p>
+      </div>
+      <button type="button" class="btn" id="bookmark-help" aria-haspopup="dialog">사용 방법</button>
+    </div>
+    <div class="row between subhead"><h2 id="source-library-title">2020~2026년 회차별 문제</h2>
+      <div class="row"><button type="button" class="btn" id="open-cbt-paste">CBT 문제 추가</button>
+        <button type="button" class="btn" id="open-import">문제 파일 가져오기</button></div>
+    </div>
+    ${yearFilters("기출 연도")}
+    <p class="small dim strip" role="status">${rounds.length}개 회차 · 정답을 확인한 뒤 ‘내 오답노트에 저장’을 누르면 바로 복습할 수 있어요.</p>
+    <div class="library" id="source-catalog">${cards}</div>
+  </section>`;
+  const bookmark = $("cbt-bookmark");
+  bookmark.href = "javascript:" + encodeURIComponent(studyBookmarkletCode(location.origin));
+  const showHelp = event => {
+    event.preventDefault();
+    $("bookmark-status").textContent = "";
+    $("bookmark-dialog").showModal();
+  };
+  bookmark.addEventListener("click", showHelp);
+  $("bookmark-help").addEventListener("click", showHelp);
+}
+
+$("copy-bookmark").addEventListener("click", async () => {
+  const code = $("cbt-bookmark").href;
+  try {
+    await navigator.clipboard.writeText(code);
+    $("bookmark-status").textContent = "복사했어요. 즐겨찾기 편집 창의 URL 칸에 붙여 넣으세요.";
+  } catch {
+    const field = $("bookmark-code");
+    field.hidden = false;
+    field.value = code;
+    field.select();
+    $("bookmark-status").textContent = "선택된 내용을 Ctrl + C로 복사하세요.";
+  }
+});
 
 function nextQuestion() {
   let next = session.index + 1;
