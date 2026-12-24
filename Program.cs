@@ -72,7 +72,7 @@ app.Use(async (ctx, next) => {
     ctx.Response.Headers.CacheControl = "no-store";
     ctx.Response.Headers.XContentTypeOptions = "nosniff";
     ctx.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
-    ctx.Response.Headers.ContentSecurityPolicy = "default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' blob: https://img.comcbt.com https://img.gichulkok.com; frame-src blob:; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'";
+    ctx.Response.Headers.ContentSecurityPolicy = "default-src 'self'; connect-src 'self' https://mwkkfscqeedodbihzhnh.supabase.co; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' blob: https://img.comcbt.com https://img.gichulkok.com; frame-src blob:; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'";
     try {
         if (ctx.Request.Path.StartsWithSegments("/api") && !HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method)) {
             var origin = builder.Configuration["PUBLIC_ORIGIN"] ?? builder.Configuration["RENDER_EXTERNAL_URL"] ?? $"{ctx.Request.Scheme}://{ctx.Request.Host}";
