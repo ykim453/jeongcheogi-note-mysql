@@ -1,6 +1,6 @@
 # API 문서
 
-정처기 오답노트(ASP.NET Core .NET 10)의 서버 API 엔드포인트, 정적 자산 경로, CLI 실행 모드, 외부 연동(Gemini API / Supabase RPC) 상세 설명입니다.
+정처기 오답노트(Python 3.12 · Django 5.1)의 서버 API 엔드포인트, 정적 자산 경로, Django management commands, 외부 연동(Gemini API / Supabase RPC) 상세 설명입니다.
 
 > **배포 구조 참고**: 정적 사이트(`https://jeongcheogi-study.onrender.com`)는 HTML·JS·모의고사 JSON을 CDN에서 직접 제공하고, `/api/tutor`, `/api/import`, `/api/catalog/cbt/:examRef/:number` 경로만 `render.yaml`의 rewrite 규칙을 통해 API 서버(`https://jeongcheogi-note-mysql.onrender.com`)로 전달합니다.
 
@@ -16,11 +16,11 @@
 - **GET / HEAD** `/app.js?v={sha256}`
 - **정적 사이트 경로**: `/assets/app.{sha256}.js`
 - **Response**: `text/javascript; charset=utf-8`
-- **캐시·압축**: `PublicAssetEndpoint` 대상 (Brotli/Gzip 압축, 약한 ETag `W/"..."`, `v` 일치 시 `Cache-Control: public, max-age=31536000, immutable`, `If-None-Match` 일치 시 `304 Not Modified`)
+- **캐시·압축**: `PublicAssetResponse` 대상 (선택적 Gzip 압축, 약한 ETag `W/"..."`, `v` 일치 시 `Cache-Control: public, max-age=31536000, immutable`, `If-None-Match` 일치 시 `304 Not Modified`)
 
 ### 헬스체크
 - **GET** `/healthz`
-- **Response**: `200 OK`, `text/plain` (`ok`)
+- **Response**: `200 OK`, `text/plain; charset=utf-8` (`ok`)
 
 ---
 
@@ -55,7 +55,7 @@
 ```
 
 ### 자체 제작 모의고사 회차별 문항 조회
-- **GET / HEAD** `/api/practice/{roundId}?v={practiceVersion}`
+- **GET / HEAD** `/api/practice/<roundId>?v={practiceVersion}`
 - **정적 사이트 경로**: `/practice/{practiceVersion}/{roundId}.json`
 - **Path Parameters**:
   - `roundId`: 회차 ID (예: `2025-01`, `2020-12`)
@@ -77,16 +77,16 @@
 ]
 ```
 - **에러**: 존재하지 않는 회차일 경우 `404 Not Found`
-- **캐시·압축**: `PublicAssetEndpoint` 대상 (Brotli/Gzip, ETag `W/"..."`, `immutable` 캐시)
+- **캐시·압축**: `PublicAssetResponse` 대상 (선택적 Gzip, ETag `W/"..."`, `immutable` 캐시)
 
 ### 등록된 CBT 문항 조회 (SQLite + 허용 웹 출처 실시간 조회)
-- **GET** `/api/catalog/cbt/{examRef}/{number}`
+- **GET** `/api/catalog/cbt/<int:examRef>/<int:number>`
 - **Path Parameters**:
   - `examRef` (`int`): CBT 회차 ID (예: `15337`)
   - `number` (`int`): 문항 번호 (`1`~`100`)
 - **동작 순서**:
   1. SQLite `cbt_question` 테이블에서 우선 조회
-  2. 미등록 시 `CBT_LIVE_SOURCES_JSON`에 등록된 공개 HTTPS 출처에서 AngleSharp으로 실시간 파싱 후 `IMemoryCache`에 15분간 캐시 (동시 요청 1건 제한 + 요청 간 1초 간격)
+  2. 미등록 시 `CBT_LIVE_SOURCES_JSON`에 등록된 공개 HTTPS 출처에서 BeautifulSoup4로 실시간 파싱 후 인메모리 캐시에 15분간 보관 (동시 요청 1건 제한 + 요청 간 1초 간격)
 - **Response**:
   - `200 OK`: `{ examRef, number, stem, options, answer, sourceTitle, sourceUrl, licenseUrl }`
   - `404 Not Found`: 등록된 문항/출처가 없는 경우
@@ -96,7 +96,7 @@
 
 ## 🤖 AI 튜터 및 문제 파일 분석 (Gemini API)
 
-> `POST /api/tutor`, `POST /api/import`는 서버 전역 동시성 제한(`PermitLimit: 4`, `QueueLimit: 0`)과 `Origin` 검증이 적용됩니다. 서버 환경 변수 `GEMINI_API_KEY`가 설정되어 있어야 동작합니다.
+> `POST /api/tutor`, `POST /api/import`는 서버 전역 동시성 제한(`threading.BoundedSemaphore(4)`)과 미들웨어 `Origin` 검증이 적용됩니다. 서버 환경 변수 `GEMINI_API_KEY`가 설정되어 있어야 동작합니다.
 
 ### AI 튜터 활성화 상태 확인
 - **GET** `/api/tutor`
@@ -189,21 +189,21 @@
 
 ---
 
-## 💻 CLI 실행 모드 (`Program.cs`)
+## 💻 Django Management Commands (`manage.py`)
 
-서버 실행 외에 빌드·배포·데이터 준비용 CLI 인자를 지원합니다.
+서버 실행 외에 빌드·배포·데이터 준비용 커스텀 관리 명령을 지원합니다.
 
 | 명령어 | 설명 |
 | --- | --- |
-| `dotnet run -- --seed-catalog` | `Database/exam-catalog.sql`, `cbt-question-seed.json`, `original-practice.json`으로 `Database/exam-catalog.sqlite3` 생성 |
-| `dotnet run -- --export-static <출력폴더>` | `StaticSiteExporter`로 `index.html`, `assets/app.<hash>.js`, `practice/<hash>/<roundId>.json`만 검증 후 정적 내보내기 |
-| `dotnet run -- --crawl-cbt <manifest.json>` | 허용된 공개 HTTPS CBT 문항 페이지를 1초 간격으로 파싱·검증해 `Database/cbt-question-seed.json` 갱신 |
+| `python manage.py seed_catalog` | `Database/exam-catalog.sql`, `cbt-question-seed.json`, `original-practice.json`으로 `Database/exam-catalog.sqlite3` 생성 |
+| `python manage.py export_static <출력폴더>` | `note/static_exporter.py`로 `index.html`, `assets/app.<hash>.js`, `practice/<hash>/<roundId>.json`만 검증 후 정적 내보내기 |
+| `python manage.py crawl_cbt <manifest.json>` | 허용된 공개 HTTPS CBT 문항 페이지를 1초 간격으로 파싱·검증해 `Database/cbt-question-seed.json` 갱신 |
 
 ---
 
 ## 🔒 공통 보안 정책 및 에러 응답
 
-### 보안 헤더 (`Program.cs` / `render.yaml`)
+### 보안 헤더 (`note/middleware.py` / `render.yaml`)
 - `Content-Security-Policy`: `default-src 'self'`, `script-src 'self'`, `connect-src 'self' https://mwkkfscqeedodbihzhnh.supabase.co`, `img-src 'self' blob: https://img.comcbt.com https://img.gichulkok.com`, `frame-ancestors 'none'`
 - `X-Content-Type-Options: nosniff`
 - `Referrer-Policy: strict-origin-when-cross-origin`
@@ -221,7 +221,7 @@
 | --- | --- |
 | `400` | 잘못된 JSON 형식, 빈 질문, 미지원 파일 형식/페이지 범위 오류 |
 | `403` | `invalid_origin` — 허용되지 않은 Origin에서의 API 쓰기 요청 |
-| `413` | 요청 본문 크기 초과 (AI 질문 36,000자 / Kestrel 11MB 제한) |
+| `413` | 요청 본문 크기 초과 (AI 질문 36,000자 / Django `DATA_UPLOAD_MAX_MEMORY_SIZE` 11MB 제한) |
 | `415` | `application/json`이 아닌 Content-Type |
 | `422` | AI 추출 미완료(`finishReason != STOP`) 또는 4지선다 문항 미검출 |
 | `429` | `over_request_rate_limit` — 동시 AI 요청 한도 초과 또는 Gemini API 한도 도달 |

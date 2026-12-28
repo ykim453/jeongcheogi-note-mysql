@@ -1,15 +1,26 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
-WORKDIR /src
-COPY JeongcheogiNote.csproj packages.lock.json ./
-RUN dotnet restore --locked-mode
-COPY . .
-RUN dotnet publish -c Release --no-restore -o /app/publish
-RUN dotnet /app/publish/JeongcheogiNote.dll --seed-catalog
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PORT=8080
+
 WORKDIR /app
-COPY --from=build /app/publish .
-ENV ASPNETCORE_ENVIRONMENT=Production
-ENV PORT=8080
+
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY manage.py ./
+COPY config ./config
+COPY note ./note
+COPY Client ./Client
+COPY Database/exam-catalog.sql Database/cbt-question-seed.json Database/original-practice.json ./Database/
+COPY Ai/import-schema.json ./Ai/
+
+RUN python manage.py seed_catalog \
+    && adduser --disabled-password --gecos "" appuser \
+    && chown -R appuser:appuser /app
+
 EXPOSE 8080
-USER $APP_UID
-ENTRYPOINT ["dotnet", "JeongcheogiNote.dll"]
+USER appuser
+
+CMD ["sh", "-c", "gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-8080} --workers 1 --threads 8 --timeout 70"]

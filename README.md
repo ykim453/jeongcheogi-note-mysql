@@ -2,15 +2,15 @@
 
 > **"로그인 없이 바로 푸는 정보처리기사 필기 모의고사 & AI 오답노트"**
 
-ASP.NET Core (.NET 10)와 Vanilla JavaScript로 구현한 정보처리기사 필기 학습·오답 복습 웹 애플리케이션입니다.  
+Python 3.12 · Django 5.1과 Vanilla JavaScript로 구현한 정보처리기사 필기 학습·오답 복습 웹 애플리케이션입니다.  
 정적 사이트 CDN에서 2,100문항 자체 제작 모의고사·기출 북마클릿·과목별 오답노트를 즉시 실행하고, AI 튜터와 사진·PDF 문제 추출만 온디맨드로 API 서버에 연결합니다.
 
 🌐 **라이브 서비스**: [https://jeongcheogi-study.onrender.com/](https://jeongcheogi-study.onrender.com/) ([기출 자료](https://jeongcheogi-study.onrender.com/#library) · [문제 풀기](https://jeongcheogi-study.onrender.com/#practice) · [5문제 시연](https://jeongcheogi-study.onrender.com/#demo) · [운영자 통계](https://jeongcheogi-study.onrender.com/?insights=1))  
 🔗 **기존 웹 서버 주소**: `https://jeongcheogi-note-mysql.onrender.com/` (유지 중 · 브라우저 기록 이관 지원)
 
-![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)
-![C#](https://img.shields.io/badge/C%23-ASP.NET_Core-239120?logo=csharp&logoColor=white)
-![SQLite](https://img.shields.io/badge/SQLite-10.0.15-003B57?logo=sqlite&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![Django](https://img.shields.io/badge/Django-5.1-092E20?logo=django&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-3-003B57?logo=sqlite&logoColor=white)
 ![Vanilla JS](https://img.shields.io/badge/JavaScript-Vanilla_JS-F7DF1E?logo=javascript&logoColor=black)
 ![Gemini](https://img.shields.io/badge/Google-Gemini_API-4285F4?logo=googlegemini&logoColor=white)
 ![Render](https://img.shields.io/badge/Render-Static_%2B_Docker-46E3B7?logo=render&logoColor=black)
@@ -42,10 +42,10 @@ ASP.NET Core (.NET 10)와 Vanilla JavaScript로 구현한 정보처리기사 필
 
 | 특징 | 설명 |
 | --- | --- |
-| **정적 자산 내보내기 & CDN 분리** | `StaticSiteExporter`가 `index.html`, 해시 번들 JS, 회차별 JSON만 검증 후 `dist-static`으로 내보내 무료 웹 서버 콜드 스타트 없이 즉시 로딩 |
-| **계층적 캐싱 & 조건부 프리페치** | 브라우저 `CacheStorage`(`jeongcheogi-practice-v1`), SHA-256 기반 약한 ETag(`W/"..."`), 공개 엔드포인트 한정 Brotli/Gzip 압축, 데이터 절약 모드 존중 프리페치 |
-| **패키징 읽기 전용 SQLite** | Docker 빌드 시 `exam-catalog.sql`로 `exam-catalog.sqlite3`를 생성해 읽기 전용으로 서빙하고, 로컬 개발 시 메모리 DB로 자동 폴백 (`Database/schema.sql`은 초기 MySQL 설계 참고자료) |
-| **온디맨드 Gemini AI 연동** | `AiService.cs`에서 구조화 JSON 스키마(`Ai/import-schema.json`), 매직 바이트 파일 검증, 동시성 제한(`PermitLimit: 4`), Origin 검증을 적용 |
+| **정적 자산 내보내기 & CDN 분리** | `note/static_exporter.py`(`manage.py export_static`)가 `index.html`, 해시 번들 JS, 회차별 JSON만 검증 후 `dist-static`으로 내보내 무료 웹 서버 콜드 스타트 없이 즉시 로딩 |
+| **계층적 캐싱 & 조건부 프리페치** | 브라우저 `CacheStorage`(`jeongcheogi-practice-v1`), SHA-256 기반 약한 ETag(`W/"..."`), 공개 엔드포인트 한정 Gzip 압축(`PublicAssetResponse`), 데이터 절약 모드 존중 프리페치 |
+| **패키징 읽기 전용 SQLite** | Docker 빌드 시 `manage.py seed_catalog`로 `exam-catalog.sql` 기반 `exam-catalog.sqlite3`를 생성해 읽기 전용으로 서빙하고, 로컬 개발 시 메모리 DB로 자동 폴백 (`Database/schema.sql`은 초기 MySQL 설계 참고자료) |
+| **온디맨드 Gemini AI 연동** | `note/ai_service.py`에서 구조화 JSON 스키마(`Ai/import-schema.json`), 매직 바이트 파일 검증, 스레드 세마포어 동시성 제한(`PermitLimit: 4`), 미들웨어 `Origin` 검증을 적용 |
 | **도메인 간 무손실 기록 이관** | `Client/migration.js`의 `postMessage` + 일회성 `nonce` 프로토콜로 기존 주소와 정적 사이트 간 `localStorage`·`IndexedDB` 기록을 기존 기록 삭제 없이 병합 |
 | **프라이버시 우선 운영자 통계** | 무작위 브라우저 UUID와 사이트 구분만 Supabase 익명 RPC로 전송(학습 내용·계정·URL 미전송), DNT/GPC 및 옵트아웃 토글 준수 |
 
@@ -60,7 +60,7 @@ ASP.NET Core (.NET 10)와 Vanilla JavaScript로 구현한 정보처리기사 필
 
 ## ⏱️ 개발 기간
 
-**2026.11.25 ~ 2026.12.24 (실 작업 8일 · 총 18개 커밋)**
+**2026.11.25 ~ 2026.12.28 (실 작업 9일 · ASP.NET Core 초기 구축 후 Python 3.12 · Django 5.1 백엔드 전환)**
 
 ---
 
@@ -70,7 +70,7 @@ ASP.NET Core (.NET 10)와 Vanilla JavaScript로 구현한 정보처리기사 필
 
 | 기술명 | 설명 |
 | --- | --- |
-| ![JavaScript](https://img.shields.io/badge/Vanilla_JS-ES_Modules-F7DF1E?logo=javascript&logoColor=black) | 프레임워크 의존성 없는 Vanilla JS 클라이언트 (`Client/` 모듈을 `ClientAssets.cs`에서 단일 해시 번들로 조합) |
+| ![JavaScript](https://img.shields.io/badge/Vanilla_JS-ES_Modules-F7DF1E?logo=javascript&logoColor=black) | 프레임워크 의존성 없는 Vanilla JS 클라이언트 (`Client/` 모듈을 `note/assets.py`에서 단일 해시 번들로 조합) |
 | ![HTML5](https://img.shields.io/badge/HTML5_%2F_CSS3-Dialog_%2B_Shadow_DOM-E34F26?logo=html5&logoColor=white) | 시맨틱 `<dialog>`, 반응형 Grid/Flexbox, 운영자 대시보드 Shadow DOM 격리 |
 | ![Web Storage](https://img.shields.io/badge/Web_Storage-localStorage_%2B_IndexedDB_%2B_CacheStorage-174EA5) | 학습 기록(`localStorage`), 원본 파일(`IndexedDB`), 공개 모의고사 캐시(`CacheStorage`) 분리 저장 |
 
@@ -78,16 +78,17 @@ ASP.NET Core (.NET 10)와 Vanilla JavaScript로 구현한 정보처리기사 필
 
 | 기술명 | 설명 |
 | --- | --- |
-| ![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white) | ASP.NET Core (.NET 10) Minimal API 서버 (`Program.cs`) |
-| ![SQLite](https://img.shields.io/badge/Microsoft.Data.Sqlite-10.0.15-003B57?logo=sqlite&logoColor=white) | 읽기 전용 패키징 DB(`exam-catalog.sqlite3`) 및 개발용 메모리 DB |
-| ![AngleSharp](https://img.shields.io/badge/AngleSharp-1.11.0-4A90E2) | 허용된 공개 HTTPS CBT 문항 HTML 파싱 (`CbtCatalogCrawler.cs`, `CbtQuestionLookup.cs`) |
+| ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white) | Python 3.12 런타임 및 표준 라이브러리(`sqlite3`, `gzip`, `threading`, `hashlib`) |
+| ![Django](https://img.shields.io/badge/Django-5.1-092E20?logo=django&logoColor=white) | Django 5.1 뷰·보안 미들웨어·커스텀 management commands (`seed_catalog`, `export_static`, `crawl_cbt`) |
+| ![Gunicorn](https://img.shields.io/badge/Gunicorn-WSGI-499848?logo=gunicorn&logoColor=white) | 프로덕션 WSGI 서버 (`--workers 1 --threads 8`로 인메모리 캐시·동시성 제한 공유) |
+| ![BeautifulSoup4](https://img.shields.io/badge/BeautifulSoup4_%2B_Requests-CBT_Parser-4A90E2) | 허용된 공개 HTTPS CBT 문항 HTML 파싱 및 실시간 조회 (`note/crawler.py`, `note/lookup.py`) |
 
 ### 데이터 생성 & 테스트 도구
 
 | 기술명 | 설명 |
 | --- | --- |
-| ![Python](https://img.shields.io/badge/Python-Standard_Library-3776AB?logo=python&logoColor=white) | 2,100문항 자체 제작 모의고사 생성·검증 (`tools/build-original-practice.py`) |
-| ![Node.js](https://img.shields.io/badge/Node.js-Test_Runner-339933?logo=node.js&logoColor=white) | 방문 통계(`tests/visits.test.mjs`) 및 UI 동작 테스트(`tests/*.cjs`), C# `tests/CbtCrawlChecks` |
+| ![Python](https://img.shields.io/badge/Python-Standard_Library-3776AB?logo=python&logoColor=white) | 2,100문항 자체 제작 모의고사 생성·검증 (`tools/build-original-practice.py`) 및 Django `SimpleTestCase` (`note/tests.py`) |
+| ![Node.js](https://img.shields.io/badge/Node.js-Test_Runner-339933?logo=node.js&logoColor=white) | 방문 통계(`tests/visits.test.mjs`) 및 UI 동작 테스트(`tests/*.cjs`) |
 
 ### 외부 API & 배포 인프라
 
@@ -196,8 +197,7 @@ ASP.NET Core (.NET 10)와 Vanilla JavaScript로 구현한 정보처리기사 필
 
 ### 필수 요구사항
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/) (로컬 실행 시 Node.js 앱 서버와 npm 설치 불필요)
-- (선택) Python 3 표준 라이브러리 — 자체 제작 모의고사 재생성/검증 시
+- [Python 3.12+](https://www.python.org/) (가상환경 및 `requirements.txt` 설치)
 - (선택) Node.js — `tests/visits.test.mjs` 등 클라이언트 테스트 실행 시
 
 ### 로컬 실행
@@ -207,16 +207,20 @@ ASP.NET Core (.NET 10)와 Vanilla JavaScript로 구현한 정보처리기사 필
 git clone https://github.com/ykim453/jeongcheogi-note-mysql.git
 cd jeongcheogi-note-mysql
 
-# 패키지 복원 및 실행
-dotnet restore
-dotnet run --urls http://localhost:5188
+# 가상환경 생성 및 패키지 설치
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+# 개발 서버 실행
+python manage.py runserver 0.0.0.0:5188
 ```
 
-브라우저에서 `http://localhost:5188`을 엽니다. 패키징된 SQLite 파일이 없으면 `Database/exam-catalog.sql`로 메모리 DB를 자동 초기화합니다.
+브라우저에서 `http://localhost:5188`을 엽니다. 패키징된 SQLite 파일(`Database/exam-catalog.sqlite3`)이 없으면 `Database/exam-catalog.sql`로 메모리 DB를 자동 초기화합니다.
 
 ### 환경 변수 설정
 
-로컬에서는 `appsettings.Local.json` 또는 환경 변수로 설정합니다. (비밀값은 저장소에 커밋하지 않음)
+로컬에서는 `.env` 또는 셸 환경 변수로 설정합니다. (비밀값은 저장소에 커밋하지 않음)
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key
@@ -228,19 +232,24 @@ CBT_LIVE_SOURCES_JSON=
 ### 정적 빌드 · 모의고사 검증 · 테스트
 
 ```bash
-# 정적 사이트 내보내기 (dist-static 생성)
-bash tools/build-static.sh
+# Django 시스템 점검 및 백엔드 테스트
+python manage.py check
+python manage.py test
+
+# SQLite 카탈로그 패키징 및 정적 사이트 내보내기 (dist-static 생성)
+python manage.py seed_catalog
+python manage.py export_static dist-static
+# 또는 bash tools/build-static.sh
 
 # 자체 제작 모의고사 생성 및 검증
 python tools/build-original-practice.py
 python tools/build-original-practice.py --check
-dotnet run --project tests/CbtCrawlChecks -c Release
 
 # 방문 통계 테스트
 node --test tests/visits.test.mjs
 ```
 
-Docker 패키징(`--seed-catalog`), CBT 출처 크롤링(`--crawl-cbt`), Supabase 운영자 통계 설정 등 상세 운영 절차는 [운영 및 배포 가이드](./docs/운영_가이드.md)와 [Database/README.txt](./Database/README.txt)를 참고하세요.
+Docker 패키징(`seed_catalog`), CBT 출처 크롤링(`crawl_cbt`), Supabase 운영자 통계 설정 등 상세 운영 절차는 [운영 및 배포 가이드](./docs/운영_가이드.md)와 [Database/README.txt](./Database/README.txt)를 참고하세요.
 
 ---
 
@@ -248,24 +257,32 @@ Docker 패키징(`--seed-catalog`), CBT 출처 크롤링(`--crawl-cbt`), Supabas
 
 ```text
 jeongcheogi-note-mysql/
-├── Program.cs                      # ASP.NET Core 라우트, 보안 헤더, 압축, Rate Limit, CLI 분기
-├── Api.cs                          # 요청 크기·JSON·파일 매직바이트 검증 유틸리티
-├── AiService.cs                    # Gemini API 튜터 및 사진·PDF 문제 추출
-├── ExamCatalog.cs                  # SQLite 읽기 전용/메모리 카탈로그 및 시드 생성
-├── OriginalPractice.cs             # 자체 제작 모의고사 SQLite 적재 및 무결성 검증
-├── CbtCatalogCrawler.cs            # AngleSharp 기반 허용 CBT 출처 파서/크롤러
-├── CbtQuestionLookup.cs            # SQLite + 온디맨드 CBT 조회 및 15분 메모리 캐시
-├── ClientAssets.cs                 # Client/*.js 해시 번들링 및 모의고사 UTF-8 JSON 생성
-├── PublicAssetResponse.cs          # SHA-256 버전, 약한 ETag, 304, immutable 캐시 응답
-├── StaticSiteExporter.cs           # 공개 정적 자산만 검증·추출하는 정적 사이트 익스포터
+├── manage.py                       # Django CLI 엔트리포인트
+├── requirements.txt                # Django 5.1, gunicorn, beautifulsoup4, requests
+├── config/
+│   ├── settings.py                 # Django 설정 (11MB 요청 한도, 프록시 헤더, 로깅)
+│   ├── urls.py                     # API 및 정적 자산 URL 라우팅
+│   └── wsgi.py                     # Gunicorn WSGI 엔트리포인트
+├── note/
+│   ├── views.py                    # HTTP 엔드포인트 및 런타임 싱글턴 관리
+│   ├── middleware.py               # 보안 헤더(CSP 등), Origin 검증, ApiError/503 JSON 처리
+│   ├── api_utils.py                # 요청 크기·JSON·파일 매직바이트 검증 유틸리티
+│   ├── ai_service.py               # Gemini API 튜터, 사진·PDF 추출, 동시성 제한(PermitLimit=4)
+│   ├── catalog.py                  # SQLite 읽기 전용/메모리 카탈로그 및 모의고사 무결성 검증
+│   ├── assets.py                   # Client/*.js 해시 번들링, 약한 ETag, 304, 선택적 Gzip
+│   ├── crawler.py                  # BeautifulSoup4 기반 허용 CBT 출처 HTML 파서/크롤러
+│   ├── lookup.py                   # SQLite + 온디맨드 CBT 조회 및 15분 인메모리 캐시
+│   ├── static_exporter.py          # 공개 정적 자산만 검증·추출하는 정적 사이트 익스포터
+│   ├── tests.py                    # Django 엔드포인트·보안·AI·CBT·정적 내보내기 자동화 테스트
+│   └── management/commands/        # seed_catalog, export_static, crawl_cbt 커스텀 명령
 ├── Ai/import-schema.json           # Gemini 구조화 추출 JSON 스키마
 ├── Client/                         # Vanilla JS 클라이언트 모듈 (app, original-practice, migration, visits, insights 등)
 ├── Database/                       # exam-catalog.sql, original-practice.json, cbt-question-seed.json, schema.sql(참고)
 ├── tools/                          # build-static.sh, build-original-practice.py 및 5과목 생성기
-├── tests/                          # CbtCrawlChecks(.NET), visits.test.mjs, UI 검증 스크립트(*.cjs)
-├── docs/                           # API 문서, DAY1~DAY8 개발일지, 트러블슈팅, 운영 가이드
+├── tests/                          # visits.test.mjs, UI 검증 스크립트(*.cjs)
+├── docs/                           # API 문서, DAY1~DAY9 개발일지, 트러블슈팅, 운영 가이드
 ├── screenshot/                     # 화면 스크린샷
-├── Dockerfile                      # .NET 10 멀티 스테이지 빌드 + SQLite 시드 패키징
+├── Dockerfile                      # python:3.12-slim + seed_catalog + Gunicorn
 └── render.yaml                     # Render Docker API + Static Site 배포·헤더·rewrite 설정
 ```
 
@@ -279,7 +296,7 @@ jeongcheogi-note-mysql/
 | 기출 자료 & 북마클릿 | 외부 스크립트 없는 URL 조각 전달, 기출콕 21회차·CBT 8회차 원문 링크 |
 | 과목별 오답노트 & 달력 | `localStorage` + `IndexedDB` 로컬 저장, 5과목 필터, 일별 복습 기록 |
 | AI 튜터 & 파일 분석 | 온디맨드 Gemini API, 구조화 JSON 스키마, 매직바이트 검증, 동시성 제한 |
-| 정적 CDN & 캐싱 | `StaticSiteExporter`, `CacheStorage`, 조건부 프리페치, Brotli/Gzip, 약한 ETag |
+| 정적 CDN & 캐싱 | `export_static`, `CacheStorage`, 조건부 프리페치, 선택적 Gzip, 약한 ETag |
 | 도메인 간 기록 이관 | `postMessage` + `nonce` 검증으로 구 주소 ↔ 정적 사이트 기록 무손실 병합 |
 | 운영자 방문 통계 | Supabase 익명 RPC, KST 일별·7일·30일 방문자/재방문율, Shadow DOM 대시보드 |
 
@@ -287,32 +304,32 @@ jeongcheogi-note-mysql/
 
 ## 📚 상세 문서
 
-- [API 문서](./docs/API.md) - 서버 API 엔드포인트, CLI 모드, Supabase RPC 및 보안 정책
-- [개발일지 요약](./docs/개발일지%20요약.md) - 전체 8일 개발 일정 및 핵심 요약
-- [개발일지 (DAY 1 ~ DAY 8)](./docs/DAY1_개발일지.md) - 커밋 기반 일자별 개발 과정
-- [트러블 슈팅](./docs/트러블슈팅.md) - Docker 빌드, 콜드 스타트, 도메인 이관, HTTPS 압축/캐시 이슈 해결
+- [API 문서](./docs/API.md) - Django 서버 API 엔드포인트, management commands, Supabase RPC 및 보안 정책
+- [개발일지 요약](./docs/개발일지%20요약.md) - 전체 9일 개발 일정 및 핵심 요약
+- [개발일지 (DAY 1 ~ DAY 9)](./docs/DAY1_개발일지.md) - 커밋 기반 일자별 개발 과정 ([DAY 9 Django 전환 일지](./docs/DAY9_개발일지.md))
+- [트러블 슈팅](./docs/트러블슈팅.md) - Docker 빌드, 콜드 스타트, 도메인 이관, HTTPS 압축/캐시, Django 전환 이슈 해결
 - [운영 및 배포 가이드](./docs/운영_가이드.md) - Render 배포, Supabase 통계 설정, 북마클릿, 모의고사 검증, CBT 출처 등록
 
 ---
 
 ## 🎯 프로젝트 성과
 
-- ✅ 로그인·외부 DB 서버 없이 바로 실행되는 ASP.NET Core (.NET 10) + 정적 CDN 하이브리드 아키텍처 완성
-- ✅ Python 표준 라이브러리 기반 2,100문항 자체 제작 모의고사 생성·다단계 무결성 검증 파이프라인 구축
+- ✅ 로그인·외부 DB 서버 없이 바로 실행되는 Python 3.12 · Django 5.1 + 정적 CDN 하이브리드 아키텍처 완성
+- ✅ 백엔드와 2,100문항 생성·검증 파이프라인을 단일 Python 생태계로 통합하여 빌드·테스트·운영 복잡도 절감
 - ✅ 정적 사이트 분리·`CacheStorage`·프리페치·온디맨드 AI 연결로 무료 호스팅 환경의 콜드 스타트 영향 최소화
 - ✅ `postMessage` 기반 도메인 간 학습 기록 이관과 프라이버시 우선 운영자 방문 통계 대시보드 구현
-- ✅ `.NET`(`CbtCrawlChecks`) 및 Node.js(`visits.test.mjs`, `*-ui.cjs`) 자동화 테스트로 핵심 흐름 검증
+- ✅ Django `SimpleTestCase`(`note/tests.py`) 및 Node.js(`visits.test.mjs`, `*-ui.cjs`) 자동화 테스트로 핵심 흐름 검증
 
 ---
 
 ## 💡 배운 점
 
 - **정적/동적 경계 분리**: 변하지 않는 UI·문제 데이터를 CDN 정적 파일로 분리하고 AI 요청만 온디맨드로 연결하면 무료 티어에서도 쾌적한 사용자 경험을 제공할 수 있음을 체감했습니다.
-- **계층적 캐싱과 보안 균형**: `CacheStorage`, 약한 ETag, `immutable` 캐시, 공개 엔드포인트 한정 Brotli/Gzip 압축을 조합해 성능과 HTTPS 압축 보안을 함께 챙기는 설계를 익혔습니다.
-- **로컬 우선 앱의 데이터 연속성**: 도메인 전환 시 Origin 격리 문제를 `postMessage` + `nonce` 기반 무손실 병합으로 해결하며 브라우저 보안 경계 안에서의 UX 설계를 깊이 이해했습니다.
+- **프레임워크 전환 시 계약 보존**: ASP.NET Core에서 Django 5.1로 백엔드를 전환하면서도 프론트엔드(`Client/`) 수정 없이 API 스펙·보안 헤더·캐시 전략·정적 내보내기 안전장치를 100% 호환되게 유지하는 설계 역량을 길렀습니다.
+- **계층적 캐싱과 보안 균형**: `CacheStorage`, 약한 ETag, `immutable` 캐시, 공개 엔드포인트 한정 Gzip 압축을 조합해 성능과 HTTPS 압축 보안을 함께 챙기는 설계를 익혔습니다.
 - **프라이버시 중심 지표 수집**: 학습 데이터나 계정 없이도 무작위 브라우저 ID, DNT/GPC 준수, 옵트아웃 토글만으로 운영에 필요한 방문·재방문 지표를 안전하게 확인할 수 있음을 배웠습니다.
 
 ---
 
-**개발 기간**: 2026년 11월 25일 ~ 2026년 12월 24일 (실 작업 8일)  
+**개발 기간**: 2026년 11월 25일 ~ 2026년 12월 28일 (실 작업 9일)  
 **저장소**: https://github.com/ykim453/jeongcheogi-note-mysql
