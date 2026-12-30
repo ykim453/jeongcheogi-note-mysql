@@ -1,0 +1,28 @@
+# Python & Django
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.sqlite3
+db.sqlite3
+staticfiles/
+media/
+
+# Local runtime data & secrets
+.env
+.env.local
+공유주소.txt
+공개사이트_복습화면수정본/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
