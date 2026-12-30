@@ -10,7 +10,8 @@ WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PORT=8000
+    PORT=8000 \
+    SQLITE_PATH=/app/data/db.sqlite3
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
@@ -27,8 +28,8 @@ COPY --from=frontend-build /app/frontend/dist ./frontend/dist
 RUN DJANGO_DEBUG=false python manage.py collectstatic --noinput \
     && addgroup --system app \
     && adduser --system --ingroup app app \
-    && mkdir -p /app/media/documents /app/staticfiles \
-    && chown -R app:app /app/media /app/staticfiles
+    && mkdir -p /app/media/documents /app/staticfiles /app/data \
+    && chown -R app:app /app/media /app/staticfiles /app/data
 
 USER app
 EXPOSE 8000

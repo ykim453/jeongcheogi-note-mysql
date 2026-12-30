@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import ssl
 import tempfile
 import uuid
 from datetime import datetime, timedelta
@@ -11,12 +12,30 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 
 from api.models import AiDailyUsage, StudyVisit
-from config.settings import _build_database_config
+from config.settings import _build_database_config, _build_mysql_ssl_option
 
 KST = ZoneInfo("Asia/Seoul")
 
 
 class JeongcheogiApiTests(TestCase):
+    def test_verified_tls_context_is_preserved_by_the_driver_without_connecting(self):
+        import pymysql
+        context = _build_mysql_ssl_option(True)
+        self.assertTrue(context.check_hostname)
+        self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+        self.assertGreaterEqual(context.minimum_version, ssl.TLSVersion.TLSv1_2)
+        connection = pymysql.connections.Connection(host='offline.example.test', ssl=context, defer_connect=True)
+        self.assertIs(connection.ctx, context)
+        self.assertTrue(connection.ctx.check_hostname)
+        with self.assertRaises(OSError):
+            _build_mysql_ssl_option(True, '/definitely-missing-offline-ca.pem')
+
+    def test_sqlite_container_path_is_explicit_and_does_not_create_a_database(self):
+        with patch.dict(os.environ, {'MYSQL_HOST':'', 'DATABASE_URL':'', 'SQLITE_PATH':'/app/data/isolated.sqlite3'}):
+            cfg = _build_database_config()
+        self.assertEqual(cfg['ENGINE'], 'django.db.backends.sqlite3')
+        self.assertEqual(cfg['NAME'], '/app/data/isolated.sqlite3')
+
     def setUp(self):
         self.tmpdir = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmpdir.cleanup)
