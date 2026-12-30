@@ -1,0 +1,18 @@
+import {readFileSync,writeFileSync,mkdirSync,existsSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+import {resolve,dirname,join} from 'node:path';
+const root=dirname(fileURLToPath(import.meta.url));
+const out=resolve(root,'../dist-static');
+if(existsSync(out)) throw new Error('Output already exists. Select a fresh checkout for building.');
+mkdirSync(join(out,'assets'),{recursive:true});
+const read=name=>readFileSync(join(root,'Client',name),'utf8');
+const exams=JSON.parse(readFileSync(join(root,'round-links.json'),'utf8').replace(/^\uFEFF/,''));
+if(exams.length!==21) throw new Error('Unexpected round link catalog');
+const modules=['catalog.js','cbt-button.js','gichulkok-button.js','capture.js','study-history.mjs','original-practice.js','backend.js','app.js','import.js','cbt-paste.js','share.js','local-start.js','reset.js','migration.js'];
+const script='(()=>{\nconst exams='+JSON.stringify(exams)+';\nconst practiceCounts={};\nconst practiceVersion="empty-20261230";\nconst isStaticStudySite=true;\nconst studyStaticSiteOrigin="https://jeongcheogi-study.onrender.com";\nconst studyLegacyOrigin="https://jeongcheogi-note-mysql.onrender.com";\nconst practiceUrl=()=>"/no-practice-data";\n'+modules.map(name=>read(name).replace(/^export /gm,'')).join('\n')+'\n})();';
+const hash=createHash('sha256').update(script).digest('hex');
+writeFileSync(join(out,'assets',`app.${hash}.js`),script);
+writeFileSync(join(out,'index.html'),read('index.html').replace('<!-- APP_SCRIPT -->',`<script src="/assets/app.${hash}.js" defer></script>`));
+writeFileSync(join(out,'release.json'),JSON.stringify({release:'empty-review-20261230',questionCount:0,defaultView:'review-workspace',hash}));
+console.log(JSON.stringify({output:out,questionCount:0,roundLinks:exams.length,hash}));
