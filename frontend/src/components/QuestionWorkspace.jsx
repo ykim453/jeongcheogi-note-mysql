@@ -60,10 +60,11 @@ export function QuestionWorkspace({
     }
   }, [chat.messages.length, question.id]);
 
+  const empty = question.empty === true;
   const hasGrade = isGraded(question);
   const graded = session.result !== null;
   const source = safeSourceUrl(question.sourceUrl) || examLink(question.exam);
-  const title = question.stem || `${question.title} ${question.number}번`;
+  const title = empty ? "복습할 문제가 없어요" : question.stem || `${question.title} ${question.number}번`;
 
   function updateChat(updater) {
     setChats((prev) => {
@@ -140,7 +141,7 @@ export function QuestionWorkspace({
           <div className="row between">
             <span className="kicker">{session.label}</span>
             <span className="dim small">
-              <strong>{session.index + 1}</strong> / {session.ids.length} 문제
+              <strong>{empty ? 0 : session.index + 1}</strong> / {session.ids.length} 문제
             </span>
           </div>
           <div
@@ -149,13 +150,13 @@ export function QuestionWorkspace({
             aria-label="풀이 진행"
             aria-valuemin={0}
             aria-valuemax={session.ids.length}
-            aria-valuenow={session.index + 1}
+            aria-valuenow={empty ? 0 : session.index + 1}
           >
-            <i style={{ width: `${((session.index + 1) / session.ids.length) * 100}%` }} />
+            <i style={{ width: `${((empty ? 0 : session.index + 1) / Math.max(1, session.ids.length)) * 100}%` }} />
           </div>
           <div className="row between">
             <p className="dim small">
-              {SUBJECTS[question.subject]} · {question.number}번
+              {empty ? "추가한 문제를 이곳에서 복습할 수 있어요." : SUBJECTS[question.subject] + " · " + question.number + "번"}
             </p>
             {session.review && (
               <button type="button" className="btn ghost" onClick={onBackToReview}>
@@ -243,7 +244,7 @@ export function QuestionWorkspace({
             )}
           </div>
           <div className="row">
-            {hasGrade ? (
+            {empty ? <p className="dim">기출 자료에서 문제를 추가해 주세요.</p> : hasGrade ? (
               graded ? (
                 <button type="button" className="btn primary" onClick={onNextQuestion}>
                   {session.index + 1 === session.ids.length
@@ -280,7 +281,7 @@ export function QuestionWorkspace({
         <section className="card ai-panel" aria-labelledby="ai-title">
           <div className="title-row">
             <span className="icon" aria-hidden="true">✦</span>
-            <h3 id="ai-title">AI 튜터</h3>
+            <h3 id="ai-title">AI 질문하기</h3>
             <button
               type="button"
               className="btn ghost tutor-toggle"
@@ -312,7 +313,7 @@ export function QuestionWorkspace({
               {aiStatusMessage}
             </div>
           )}
-          {aiStatus.enabled && (
+          {(
             <>
               <p className="dim small question-area">
                 {aiStatus.provider === "gemini"
@@ -362,7 +363,7 @@ export function QuestionWorkspace({
                     if (!e.repeat && !chat.pending) handleAskTutor();
                   }}
                 />
-                <button type="submit" className="btn primary send-btn" disabled={chat.pending}>
+                <button type="submit" className="btn primary send-btn" disabled={chat.pending || !aiStatus.enabled}>
                   전송
                 </button>
                 <p className="ask-shortcuts" id="ask-shortcuts">

@@ -39,9 +39,6 @@ export function LibraryView({
       <div className="row between subhead">
         <h2>2020~2026년 회차별 문제</h2>
         <div className="row">
-          <button type="button" className="btn" onClick={onStartSample}>
-            샘플 5문항 풀기
-          </button>
           <button type="button" className="btn" onClick={() => onOpenRecord("")}>
             기출 오답 추가
           </button>

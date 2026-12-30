@@ -28,6 +28,9 @@ import { VisitInsights } from "./components/VisitInsights.jsx";
 
 const VISIT_KEY = "study-visit-v1";
 const UUID_RE = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+const EMPTY_QUESTION = {id:"workspace:empty",exam:"",title:"복습",number:0,subject:0,stem:"",options:[],empty:true};
+const EMPTY_SESSION = {ids:[],label:"복습",review:false,index:0,selected:null,result:null,correct:0,completed:false};
+
 
 function readStoredNotebook(key) {
   try {
@@ -82,6 +85,11 @@ function StudyApp() {
 
   const [view, setView] = useState(initialViewFromHash);
   const [session, setSession] = useState(null);
+  useEffect(() => {
+    if (!authReady || view !== "practice" || session) return;
+    const ids = Object.values(data.bank).filter(q => !data.records[q.id]?.removedAt).map(q => q.id);
+    if (ids.length) setSession({ids,label:"복습 문제",review:true,index:0,selected:null,result:null,correct:0,completed:false});
+  }, [authReady, view, session, data.bank, data.records]);
   const [reviewFilter, setReviewFilter] = useState("pending");
   const [subjectFilter, setSubjectFilter] = useState("all");
   const [captureBanner, setCaptureBanner] = useState(null);
@@ -778,7 +786,7 @@ function StudyApp() {
     [data.studyHistory, todayTick]
   );
 
-  const activeQuestion = session && !session.completed ? findQuestion(session.ids[session.index]) : null;
+  const activeQuestion = session && !session.completed ? findQuestion(session.ids[session.index]) : (!session && view === "practice" ? EMPTY_QUESTION : null);
   const hasResetBackup = (() => {
     try {
       return !!localStorage.getItem(`${storageKey}:reset-backup`);
@@ -839,11 +847,11 @@ function StudyApp() {
             </section>
           ) : activeQuestion ? (
             <QuestionWorkspace
-              session={session}
+              session={session || EMPTY_SESSION}
               question={activeQuestion}
               record={data.records[activeQuestion.id] || {}}
               canDelete={
-                !data.records[activeQuestion.id]?.removedAt &&
+                !activeQuestion.empty && !data.records[activeQuestion.id]?.removedAt &&
                 !!(data.bank[activeQuestion.id] || data.records[activeQuestion.id])
               }
               storageIssue={storageIssue}
@@ -891,13 +899,6 @@ function StudyApp() {
               <div className="row" style={{ justifyContent: "center" }}>
                 <button type="button" className="btn primary" onClick={() => navigate("library")}>
                   기출 자료 보기
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => startSession(EXAMPLES.map((q) => q.id), "샘플 연습", false, 0)}
-                >
-                  샘플 5문항 풀어보기
                 </button>
               </div>
             </section>
