@@ -104,15 +104,11 @@ ASGI_APPLICATION = "config.asgi.application"
 def _build_mysql_ssl_option(enabled: bool, ca_path: str = "") -> dict | ssl.SSLContext | None:
     if not enabled:
         return None
-    if ca_path:
-        return {"ca": ca_path}
-    for candidate in (
-        "/etc/ssl/certs/ca-certificates.crt",
-        "/etc/pki/tls/certs/ca-bundle.crt",
-    ):
-        if Path(candidate).exists():
-            return {"ca": candidate}
-    return ssl.create_default_context()
+    context = ssl.create_default_context(cafile=ca_path or None)
+    context.check_hostname = True
+    context.verify_mode = ssl.CERT_REQUIRED
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    return context
 
 
 def _build_database_config() -> dict:
@@ -197,7 +193,7 @@ def _build_database_config() -> dict:
 
     return {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": str(BASE_DIR / "db.sqlite3"),
+        "NAME": os.environ.get("SQLITE_PATH", str(BASE_DIR / "db.sqlite3")),
     }
 
 
