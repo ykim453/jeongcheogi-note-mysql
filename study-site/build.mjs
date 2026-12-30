@@ -9,7 +9,7 @@ mkdirSync(join(out,'assets'),{recursive:true});
 const read=name=>readFileSync(join(root,'Client',name),'utf8');
 const exams=JSON.parse(readFileSync(join(root,'round-links.json'),'utf8').replace(/^\uFEFF/,''));
 if(exams.length!==21) throw new Error('Unexpected round link catalog');
-const modules=['catalog.js','cbt-button.js','gichulkok-button.js','capture.js','study-history.mjs','original-practice.js','backend.js','app.js','import.js','cbt-paste.js','share.js','local-start.js','reset.js','migration.js'];
+const modules=['catalog.js','cbt-button.js','gichulkok-button.js','capture.js','study-history.mjs','original-practice.js','backend.js','app.js','import.js','cbt-paste.js','share.js','local-start.js','purge-storage.js','reset.js','migration.js'];
 const script='(()=>{\nconst exams='+JSON.stringify(exams)+';\nconst practiceCounts={};\nconst practiceVersion="empty-20261230";\nconst isStaticStudySite=true;\nconst studyStaticSiteOrigin="https://jeongcheogi-study.onrender.com";\nconst studyLegacyOrigin="https://jeongcheogi-note-mysql.onrender.com";\nconst practiceUrl=()=>"/no-practice-data";\n'+modules.map(name=>read(name).replace(/^export /gm,'')).join('\n')+'\n})();';
 const hash=createHash('sha256').update(script).digest('hex');
 writeFileSync(join(out,'assets',`app.${hash}.js`),script);
