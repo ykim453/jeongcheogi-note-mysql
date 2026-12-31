@@ -93,7 +93,15 @@ export function VisitInsights() {
       <header>
         <div>
           <strong className="brand">
-            <span className="logo" aria-hidden="true">▤</span>정처기 오답노트
+            <img
+              className="brand-logo"
+              src="/logo-exam-note-white.png"
+              alt="EXAM NOTE 정보처리기사 오답노트"
+              width="349"
+              height="160"
+              decoding="async"
+            />
+            <span className="sr">정처기 오답노트</span>
           </strong>
           <a href="/">← 학습으로 돌아가기</a>
         </div>

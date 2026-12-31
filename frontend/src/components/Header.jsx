@@ -5,13 +5,21 @@ export function Header({ view, pendingCount, user, onNavigate, onOpenAccount }) 
         <a
           className="brand"
           href="#practice"
+          aria-label="EXAM NOTE 정보처리기사 오답노트"
           onClick={(event) => {
             event.preventDefault();
             onNavigate("practice");
           }}
         >
-          <span className="logo" aria-hidden="true">▤</span>
-          정처기 오답노트
+          <img
+            className="brand-logo"
+            src="/logo-exam-note-white.png"
+            alt="EXAM NOTE 정보처리기사 오답노트"
+            width="349"
+            height="160"
+            decoding="async"
+          />
+          <span className="sr">정처기 오답노트</span>
         </a>
         <nav className="tabs" aria-label="학습 메뉴">
           <button

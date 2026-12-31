@@ -28,9 +28,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 [hidden] { display: none !important; }
 
 header.app-header { background: var(--navy); color: #fff; }
-.top { max-width: 1360px; margin: auto; padding: 16px 32px; display: flex; align-items: center; gap: 16px; justify-content: space-between; }
-.brand { display: flex; align-items: center; gap: 12px; color: white; font-size: 1.04rem; font-weight: 800; text-decoration: none; white-space: nowrap; }
-.logo { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: #dceaff; color: #1a3e71; font-size: 1.3rem; }
+.top { max-width: 1360px; margin: auto; padding: 14px 32px; display: flex; align-items: center; gap: 16px; justify-content: space-between; }
+.brand { display: inline-flex; align-items: center; color: white; text-decoration: none; white-space: nowrap; flex-shrink: 0; line-height: 0; border-radius: 6px; }
+.brand-logo { display: block; height: 46px; width: auto; object-fit: contain; transition: opacity .15s ease; }
+a.brand:hover .brand-logo { opacity: .9; }
 .tabs { display: flex; gap: 4px; align-items: center; margin-left: auto; }
 .tab { padding: 8px 14px; border: none; border-radius: 8px; background: transparent; color: #cdd9e6; font-weight: 700; white-space: nowrap; }
 .tab[aria-current="page"], .tab:hover { background: #294359; color: white; }
@@ -296,6 +297,7 @@ summary { cursor: pointer; font-weight: 700; }
 @media(max-width:760px) {
   .top { padding: 12px 16px; gap: 9px; flex-wrap: wrap; }
   .top > .brand { order: 0; }
+  .brand-logo { height: 38px; }
   .top > .account-button { order: 1; margin-left: auto; }
   .top > .tabs { order: 2; width: 100%; margin-left: 0; justify-content: space-between; }
   .tab { flex: 1; padding: 7px 5px; font-size: .875rem; }
